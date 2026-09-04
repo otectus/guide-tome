@@ -60,6 +60,6 @@ jobs:
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: runictome-jar
+          name: guidetome-jar
           path: build/libs/*.jar
           if-no-files-found: error

@@ -1,6 +1,29 @@
 # Changelog
 
-All notable changes to Runic Tome are documented here. Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this project uses [Semantic Versioning](https://semver.org/).
+All notable changes to Guide Tome are documented here. Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this project uses [Semantic Versioning](https://semver.org/).
+
+## [1.0.1] - 2026-09-04
+
+**Compatibility.** Network protocol stays `6`, public API stays `4`, saves and datapacks are unchanged. No new config keys.
+
+### Fixed
+
+- **Functional books cannot slip through the safety gate.** A structural layer now vetoes absorption before any adapter: damageable items, items with live enchantments, edible items, and (when Iron's Spells 'n Spellbooks is installed) its scrolls, spellbooks, and spell containers are never absorbed, not even by the `#guidetome:guide_books` tag, crafting, or any adapter priority. The check cannot be overridden. This fixes absorption of Iron's Spells 'n Spellbooks scrolls and spellbooks, which the old heuristic-only logic did not actually catch despite what 1.0.0's notes claimed.
+- **Heuristic blocklists now persist across pack updates.** Built-in namespace exclusions (`irons_spellbooks`, `ars_nouveau`, `scriptor`) are merged with the user's config on every load, so an old TOML cannot drop them when the pack is upgraded. Guide keywords are not merged (users may remove keywords).
+
+### Added
+
+- **Reabsorb extracted books.** Extracted (and copied) books stay protected from automatic absorption. To return one, craft it with the Guide Tome, or sneak-use the Guide Tome held in the main hand with the extracted book in the offhand. The gesture consumes one item only when the book was actually stored; if the book is already in the Tome it says so and leaves the item. Functional or unrecognized items are refused with a message.
+- **`/guidetome recover [<target>]` and `recover confirm [<target>]`** — previews and returns already-absorbed entries that the current exclusion rules no longer permit (e.g. functional items absorbed before 1.0.1's structural safety existed). Each retained item is delivered as a physical, extraction-marked stack, and the library entry is removed only after delivery succeeds. Entries with no retained stack cannot be recovered and remain a purge matter.
+- **`/guidetome purge confirm` now skips recoverable entries.** It reports how many functional-item entries `recover` can return and suggests running `recover` instead, so the operator does not destroy items the player still owns when giving them back costs nothing.
+- **Extended `/guidetome debug identify`** — reports the extraction marker, the functional-item verdict and reason, `#guidetome:guide_books` membership, adapter priority, and for Patchouli books the generic/custom form, the open strategy and the resolved opener item.
+- **`/guidetome debug scan` now distinguishes hard exclusions, functional-item exclusions, heuristic rejections and unrecognized items**, reporting each category separately. `verboseLogging=true` writes one structured line per absorption decision.
+- **Patchouli custom-item books now fire their first-use effects.** Opening a custom book (e.g. Botania's Lexica Botania) replays the item's own right-click on both sides via `UseSimulator`, so advancements, sounds and other effects fire exactly as they would in the hand. Generic `patchouli:guide_book` stacks still open directly through Patchouli's API.
+- **Integrated Dynamics' "On the Dynamics of Integration" and EvilCraft's "Origins of Darkness"** are recognized with no configuration when those mods are installed.
+
+### Changed
+
+- The word `knowledge` is no longer a heuristic documentation keyword (to avoid false positives on lore/knowledge system items).
 
 ## [1.0.0] - 2026-09-01
 
@@ -12,8 +35,8 @@ stays `4`, so a 1.0.0 client and a 0.9.0 server still talk to each other; saves,
 and datapacks are all untouched. The 1.0.0 number marks the interface settling down, not a break.
 
 The one thing that can surprise you is a **resource pack**: this release ships the mod's first GUI
-texture, `runictome:textures/gui/runic_tome.png`, and redraws the Curios slot icon
-`runictome:textures/slot/empty_runic_tome_slot.png`. A pack that overrode the old slot icon will
+texture, `guidetome:textures/gui/guide_tome.png`, and redraws the Curios slot icon
+`guidetome:textures/slot/empty_guide_tome_slot.png`. A pack that overrode the old slot icon will
 still apply and will simply look like the old placeholder.
 
 ### Added
@@ -37,8 +60,8 @@ still apply and will simply look like the old placeholder.
   text labels eating about 100px of every row. As 16x16 icons with hover states and two-line
   tooltips they give the book name column 205px instead of 138.
 
-  New strings: `gui.runictome.copy.tooltip`, `gui.runictome.extract.tooltip`,
-  `gui.runictome.favorite`, `gui.runictome.favorite.add`, `gui.runictome.favorite.remove`.
+  New strings: `gui.guidetome.copy.tooltip`, `gui.guidetome.extract.tooltip`,
+  `gui.guidetome.favorite`, `gui.guidetome.favorite.add`, `gui.guidetome.favorite.remove`.
 
 - **The favourite star is a sprite, not a character.** Its appearance no longer depends on the
   player's font or resource pack. A hollow outline star now appears on the hovered row whether or
@@ -97,7 +120,7 @@ Two answers to the same complaint: the tome eats books you wanted to keep.
 **Upgrading.** The network protocol moves `5` -> `6` and the public API `3` -> `4`, so client and
 server must both be on 0.9.0 — a mismatched peer is refused at connect rather than allowed in to
 misread the three new message ids. The API change is additive (new `default` interface methods and
-one new static; `RunicTomeAPI.Delegate` is unchanged), so integrators compiled against `3` still
+one new static; `GuideTomeAPI.Delegate` is unchanged), so integrators compiled against `3` still
 link. Saves gain one boolean that defaults to `false`; existing worlds load unchanged and no
 migration runs. The config schema gains two keys under `[ui]`. Datapacks are unaffected.
 
@@ -124,12 +147,12 @@ migration runs. The config schema gains two keys under `[ui]`. Datapacks are una
   survives death and dimension changes.
 
   It deliberately does **not** cover deliberate absorption: crafting a book into the tome and
-  `/runictome unlock` both still work while paused. This is the same distinction
+  `/guidetome unlock` both still work while paused. This is the same distinction
   `AbsorptionPolicy.isExcludedForExplicitAction` already draws — pausing means "stop taking things
   on your own", not "refuse what I hand you".
 
-  Exposed to integrators as `RunicTomeAPI.isAbsorptionPaused(Player)` and as
-  `isAbsorptionPaused` / `setAbsorptionPaused` on `IRunicTomeData`.
+  Exposed to integrators as `GuideTomeAPI.isAbsorptionPaused(Player)` and as
+  `isAbsorptionPaused` / `setAbsorptionPaused` on `IGuideTomeData`.
 
 ### Changed
 
@@ -158,7 +181,7 @@ migration runs. The config schema gains two keys under `[ui]`. Datapacks are una
 
 ## [0.8.0] - 2026-08-21
 
-The Runic Tome can now be worn in a Curios slot instead of occupying an inventory slot for the
+The Guide Tome can now be worn in a Curios slot instead of occupying an inventory slot for the
 whole game.
 
 **Upgrading.** Saves, the network protocol (`5`), the public API (`3`), the config schema and
@@ -167,13 +190,13 @@ datapack files load into nothing, and no Curios class is ever loaded.
 
 ### Added
 
-- **A dedicated Curios slot for the Runic Tome.** With [Curios](https://www.curseforge.com/minecraft/mc-mods/curios)
-  installed, the tome gets its own `runic_tome` slot with a book-shaped icon drawn to match the
+- **A dedicated Curios slot for the Guide Tome.** With [Curios](https://www.curseforge.com/minecraft/mc-mods/curios)
+  installed, the tome gets its own `guide_tome` slot with a book-shaped icon drawn to match the
   built-in Curios slot art. The tome is a permanent, never-stacking, never-consumed item, so it is
   exactly what a wearable slot is for.
 
-  The slot is declared entirely in data (`data/runictome/curios/slots/runic_tome.json`, its player
-  binding, and the `curios:runic_tome` item tag), so packs can retexture, reorder or remove it
+  The slot is declared entirely in data (`data/guidetome/curios/slots/guide_tome.json`, its player
+  binding, and the `curios:guide_tome` item tag), so packs can retexture, reorder or remove it
   without touching code.
 
   Death behaviour is `ALWAYS_KEEP`, declared both on the slot and on the item — an equipped tome
@@ -182,7 +205,7 @@ datapack files load into nothing, and no Curios class is ever loaded.
   stash-and-reissue path is simply never entered for it; a tome carried in the inventory still goes
   through that path exactly as before.
 
-  Newly granted tomes — first join, `/runictome give`, and the respawn re-issue — now go to the
+  Newly granted tomes — first join, `/guidetome give`, and the respawn re-issue — now go to the
   curio slot when it is empty, then the inventory, then the ground.
 
 ### Fixed
@@ -215,21 +238,21 @@ new config options default to `true` and add a capability rather than changing e
 
 ### Added
 
-- **Add books to the tome by crafting.** Place the Runic Tome plus one or more books anywhere in a
-  crafting grid — the 2x2 inventory grid or a 3x3 table — and the output is the Runic Tome with
+- **Add books to the tome by crafting.** Place the Guide Tome plus one or more books anywhere in a
+  crafting grid — the 2x2 inventory grid or a 3x3 table — and the output is the Guide Tome with
   those books filed into your library. Gated by `absorption.absorbViaCrafting` (default `true`).
 
   This is a deliberate act rather than an ambient sweep, so it accepts a book you previously
-  **extracted** from the tome; nothing short of `/runictome unmark` could re-file one before. Every
+  **extracted** from the tome; nothing short of `/guidetome unmark` could re-file one before. Every
   other protection still applies in full: hard-excluded and blocklisted items are refused, and an
   unrecognized item anywhere in the grid makes the recipe produce nothing at all, so no ingredient
   is ever consumed by surprise.
 
-  Implemented as a `CustomRecipe` (`runictome:tome_absorb`) rather than a datapack shapeless recipe,
+  Implemented as a `CustomRecipe` (`guidetome:tome_absorb`) rather than a datapack shapeless recipe,
   because "is this a book" is decided at runtime by the adapter chain — config, item tags, datapack
   definitions, IMC and reflective Patchouli detection — none of which is knowable at datapack-load
   time. Packs can disable it with the config option, or override
-  `data/runictome/recipes/tome_absorb.json` with a `forge:false` condition.
+  `data/guidetome/recipes/tome_absorb.json` with a `forge:false` condition.
 
 - **Vanilla books can be stored.** The crafting recipe accepts `book`, `writable_book`,
   `written_book`, `enchanted_book` and `knowledge_book`, under
@@ -244,7 +267,7 @@ new config options default to `true` and add a capability rather than changing e
 
   Note that the tome still keeps exactly **one** copy per distinct book, so crafting in a second
   identical enchanted book destroys it. To allow written books but not enchanted ones, add
-  `minecraft:enchanted_book` to the `#runictome:absorb_blocklist` item tag.
+  `minecraft:enchanted_book` to the `#guidetome:absorb_blocklist` item tag.
 
 ### Changed
 
@@ -256,11 +279,11 @@ new config options default to `true` and add a capability rather than changing e
 
 ### Fixed
 
-- **The Runic Tome itself was absorbable.** `HeuristicBookAdapter` skips this mod's namespace, but
+- **The Guide Tome itself was absorbable.** `HeuristicBookAdapter` skips this mod's namespace, but
   `TaggedGuideBookAdapter` and the `extraBookItemIds` adapters do not. A datapack that put
-  `runictome:runic_tome` into `#runictome:guide_books`, or a pack that listed it in
+  `guidetome:guide_tome` into `#guidetome:guide_books`, or a pack that listed it in
   `extraBookItemIds`, would have made the tome absorb *itself* on pickup — and would have destroyed
-  the output of any craft that produced one. `runictome:runic_tome` is now in the built-in
+  the output of any craft that produced one. `guidetome:guide_tome` is now in the built-in
   `absorbExclusionItems` defaults, which `rebuild()` always unions in, so it cannot be removed by
   config or by a datapack overriding the tag.
 
@@ -272,7 +295,7 @@ new config options default to `true` and add a capability rather than changing e
 
 ## [0.6.0] - 2026-08-13
 
-Two passes ship together: the safety audit (see [`RUNIC-TOME-AUDIT.md`](./RUNIC-TOME-AUDIT.md) for
+Two passes ship together: the safety audit (see [`GUIDE-TOME-AUDIT.md`](./GUIDE-TOME-AUDIT.md) for
 the full findings table and evidence), and the follow-up work its roadmap deferred for a product
 decision.
 
@@ -289,11 +312,11 @@ setting resets.
   `ForgeRegistries.ITEMS.getValue(id)` returns `minecraft:air` for an unregistered id, never `null`.
   Nine `item == null` guards were therefore dead code. A typo in `extraBookItemIds` or in a datapack
   `item` field registered a live adapter named "Air" instead of logging a warning; orphaned library
-  entries rendered as "Air"; and `runictome.unknown_item` never appeared. All registry lookups now
+  entries rendered as "Air"; and `guidetome.unknown_item` never appeared. All registry lookups now
   go through a `containsKey`-based resolver.
 - **The use simulator could corrupt global state shared with every other mod.** `ItemStack.copy()`
   returns the shared `ItemStack.EMPTY` *singleton* for an empty stack, so replaying an empty opener
-  wrote `{"runictome:virtual":1b}` onto `ItemStack.EMPTY` process-wide. Empty stacks are now rejected
+  wrote `{"guidetome:virtual":1b}` onto `ItemStack.EMPTY` process-wide. Empty stacks are now rejected
   before any mutation, and the simulator no longer overwrites the hotbar slot when foreign `use()`
   replaced its contents — the original stack is re-homed or dropped instead of destroying whatever
   the other mod put there.
@@ -332,7 +355,7 @@ setting resets.
 - **`showUnlockToast` had no effect when set on a dedicated server.** It is a per-player display
   preference, but it lived in the COMMON spec, which Forge never syncs — so a server operator's value
   governed nobody and each player had to edit their own common config. It now lives in
-  `runictome-client.toml`.
+  `guidetome-client.toml`.
 - **The exclusion policy and the config-derived adapters are now rebuilt as one server-thread task.**
   They were two separate publishes from Forge's config-watcher thread, so an absorption landing
   between them could evaluate the new exclusion lists against the old heuristic snapshot. Each state
@@ -343,17 +366,17 @@ setting resets.
 
 ### Added
 
-- **`/runictome purge`** — lists library entries that the current global exclusion lists would no
-  longer absorb, matched both by book id and by retained source stack; `/runictome purge confirm`
+- **`/guidetome purge`** — lists library entries that the current global exclusion lists would no
+  longer absorb, matched both by book id and by retained source stack; `/guidetome purge confirm`
   removes them. The `AbsorptionPolicy.findExcluded`/`purgeExcluded` helpers announced in 0.5.1 had no
   caller, leaving save editing as the only recovery path.
-- **`/runictome debug scan [<namespace>]`** — audits a pack *before* players lose a functional book
+- **`/guidetome debug scan [<namespace>]`** — audits a pack *before* players lose a functional book
   rather than after. It sweeps every registered item, classifies it through the real absorption path,
   and reports what the current configuration would absorb (grouped by adapter and by mod) alongside
   the items an adapter claimed but a global exclusion protected. The full report is written to
-  `runictome-scan.txt` in the server directory; a namespace argument lists one mod's items in chat.
+  `guidetome-scan.txt` in the server directory; a namespace argument lists one mod's items in chat.
   Every other diagnostic in the mod explains an item after the fact.
-- **`/runictome unmark [<target>]`** — clears the extraction exemption from the held book so it can be
+- **`/guidetome unmark [<target>]`** — clears the extraction exemption from the held book so it can be
   absorbed again. The marker is permanent by design, which previously meant a mistaken extraction was
   unrecoverable without editing the save.
 - **An optional `<target>` player on every player-scoped subcommand.** All of them called
@@ -372,7 +395,7 @@ setting resets.
   results and the jar.
 - Optional `patchouli` dependency with `ordering="AFTER"` in `mods.toml`, so Patchouli's
   `BookRegistry` is populated before the adapter initializes.
-- `IRunicTomeData.setFavorite(key, favorite)` — an idempotent absolute setter, added as a `default`
+- `IGuideTomeData.setFavorite(key, favorite)` — an idempotent absolute setter, added as a `default`
   method so no existing implementor breaks and the API version is unchanged. Applying a received
   state must converge, not flip.
 - 93 new tests (123 total, from 30 before the audit) covering the defaulted-registry behaviour, the
@@ -382,7 +405,7 @@ setting resets.
 
 ### Changed
 
-- `IRunicTomeData.getBooks()` and `getFavorites()` return immutable snapshots rather than live
+- `IGuideTomeData.getBooks()` and `getFavorites()` return immutable snapshots rather than live
   unmodifiable views, so callers can iterate while the library changes. IMC static-book adapters
   hand out copies of their icons and book list instead of internal state.
 - **Network protocol `4` → `5`.** `SyncFavoritePacket` added a message id; both sides must agree on
@@ -393,12 +416,12 @@ setting resets.
   `absorbWholeStack`. The consumption decision moved out of the three event handlers into one shared
   policy, so pickup, craft/smelt and the inventory sweep cannot disagree.
 - The extraction exemption marker is documented as surviving everything in normal play, with
-  `/runictome unmark` as the only thing that clears it.
+  `/guidetome unmark` as the only thing that clears it.
 - README: corrected the `bookBlocklistMods` example (it listed a non-existent `rpglore` default) and
   the sweep rationale (hoppers cannot insert into a player inventory).
 - Root-level `*.jar` and `*.zip` are gitignored, so `git add -A` can no longer commit dev jars or a
   multi-hundred-megabyte modpack archive.
-- Removed three unused translation keys; added `runictome.open_no_item`.
+- Removed three unused translation keys; added `guidetome.open_no_item`.
 
 ## [0.5.2] - 2026-08-06
 
@@ -423,15 +446,15 @@ setting resets.
 - Functional-name detection now rejects empty items named for leveling, XP, skills, summoning,
   abilities, upgrades, or necromancy before they acquire stateful NBT.
 - Built-in safety exclusions are unioned with the common config, so existing modpacks receive new
-  protections without deleting and regenerating `runictome-common.toml`.
+  protections without deleting and regenerating `guidetome-common.toml`.
 
 ### Changed
 
-- Network protocol is now `4`; clients and servers must both use Runic Tome 0.5.2.
+- Network protocol is now `4`; clients and servers must both use Guide Tome 0.5.2.
 
 ## [0.5.1] — 2026-08-05
 
-A compatibility and absorption-safety release. Runic Tome now preserves the original stack for
+A compatibility and absorption-safety release. Guide Tome now preserves the original stack for
 recognized books while applying one global exclusion policy before any adapter can consume an
 item. It combines cross-adapter safety controls with reliable reopening for stateful guide books.
 
@@ -447,7 +470,7 @@ item. It combines cross-adapter safety controls with reliable reopening for stat
   snapshots without requiring a game restart.
 - **Policy maintenance helpers.** The policy can find and purge already-unlocked entries that now
   match a global item or namespace exclusion.
-- **Expanded `/runictome debug identify`.** Diagnostics now report NBT keys, blocklist-tag state,
+- **Expanded `/guidetome debug identify`.** Diagnostics now report NBT keys, blocklist-tag state,
   the global policy decision and reason, the adapter that would claim the item, and the final
   absorb/no-absorb verdict.
 
@@ -476,7 +499,7 @@ item. It combines cross-adapter safety controls with reliable reopening for stat
   immediately usable on the client without requiring a relog or dimension change.
 - **Stack-aware adapter hooks.** Generic, tagged, and item-based adapters replay retained stacks on
   both logical sides, while existing integrations remain source-compatible through default hooks.
-- **Network protocol `3`.** Client and server must both use Runic Tome 0.5.1; mixed versions cannot
+- **Network protocol `3`.** Client and server must both use Guide Tome 0.5.1; mixed versions cannot
   connect.
 
 ### Config
@@ -488,7 +511,7 @@ item. It combines cross-adapter safety controls with reliable reopening for stat
 
 ### Upgrade notes
 
-- Replace Runic Tome on both the client and server with 0.5.1.
+- Replace Guide Tome on both the client and server with 0.5.1.
 - Books absorbed before 0.5.1 cannot have already-lost NBT reconstructed automatically. Acquire
   another copy of an affected book and allow the tome to absorb it once to repair the existing entry.
 - Review newly generated `absorbExclusionItems` and `absorbExclusionMods` values when carrying
@@ -511,14 +534,14 @@ documentation, and packmakers gain explicit tag-based override channels in both 
 
 ### Added
 
-- **Positive `#runictome:guide_books` tag.** A new `runictome:tagged` adapter (priority `50`, between
+- **Positive `#guidetome:guide_books` tag.** A new `guidetome:tagged` adapter (priority `50`, between
   concrete adapters and the keyword catch-all) absorbs any item in this tag, letting packmakers
   force-absorb a guide book the heuristic rejects (e.g. a legitimately-named "runic guide" suppressed by
   the `rune` functional signal).
-- **`#runictome:absorb_blocklist` tag.** A hard opt-out checked by both the tagged and heuristic
-  adapters; it overrides `#runictome:guide_books`, giving precedence **never-absorb > positive tag >
+- **`#guidetome:absorb_blocklist` tag.** A hard opt-out checked by both the tagged and heuristic
+  adapters; it overrides `#guidetome:guide_books`, giving precedence **never-absorb > positive tag >
   heuristic**. Both tags ship empty and are append-friendly (`"replace": false`).
-- **`/runictome debug identify`** — reports the held item's id, its `absorb_blocklist` membership, the
+- **`/guidetome debug identify`** — reports the held item's id, its `absorb_blocklist` membership, the
   first adapter that would match (and, for the heuristic, which keyword matched), and a final
   absorb/no-absorb verdict.
 - **Verbose heuristic logging.** With `verboseLogging` enabled, the catch-all logs matched keywords and
@@ -532,11 +555,11 @@ documentation, and packmakers gain explicit tag-based override channels in both 
 
 ### Notes for packmakers
 
-- The `bookBlocklistMods` namespace blocklist and the `#runictome:absorb_blocklist` tag gate **only**
+- The `bookBlocklistMods` namespace blocklist and the `#guidetome:absorb_blocklist` tag gate **only**
   the keyword catch-all and the positive `guide_books` tag. Explicit/Patchouli/IMC/datapack-defined
   books from a blocked namespace are still absorbed, because those adapters run first.
 - To re-include a guide the new `looksFunctional`/`rune` signals reject, add its item id to
-  `#runictome:guide_books`. To force-exclude any item, add it to `#runictome:absorb_blocklist` (it wins
+  `#guidetome:guide_books`. To force-exclude any item, add it to `#guidetome:absorb_blocklist` (it wins
   over `guide_books`).
 
 ## [0.2.1] — 2026-06-18
@@ -555,7 +578,7 @@ Spellbooks spellbook) and parallel collection containers (RPG Lore's "Lore Codex
   covers **every Iron's Spellbooks addon** (Apprentice's Codex, GTBC's Spellbooks, Monsters &
   Spellbooks, …) automatically — no per-mod blocklist entry needed. Detection is reflective, so
   there is still no compile-time dependency on Iron's Spellbooks.
-- **RPG Lore left to its own system.** `rpglore` is now blocklisted, so the Runic Tome no longer
+- **RPG Lore left to its own system.** `rpglore` is now blocklisted, so the Guide Tome no longer
   absorbs the Lore Codex (RPG Lore's own soul-bound collection container) or RPG Lore's lore books,
   avoiding two collection systems fighting over the same items.
 
@@ -564,14 +587,14 @@ Spellbooks spellbook) and parallel collection containers (RPG Lore's "Lore Codex
 - **Global "never absorb" exclusion layer.** `AdapterRegistry` now checks a set of exclusion
   predicates *before* any adapter runs, so an excluded item is never identified as a book regardless
   of which adapter (heuristic, Patchouli, config, IMC) would otherwise match it.
-- **Tag-based blocklist.** A new `bookBlocklistTags` config (default `["runictome:absorb_blocklist"]`)
-  excludes any item carrying a listed item tag. The shipped `#runictome:absorb_blocklist` tag is
+- **Tag-based blocklist.** A new `bookBlocklistTags` config (default `["guidetome:absorb_blocklist"]`)
+  excludes any item carrying a listed item tag. The shipped `#guidetome:absorb_blocklist` tag is
   empty and append-friendly — modpacks, servers, and other mods can add functional items to it to
   exclude them without knowing exact item IDs or touching config.
 
 ### Config
 
-- `bookBlocklistTags` (default `runictome:absorb_blocklist`) — item tags whose members are never
+- `bookBlocklistTags` (default `guidetome:absorb_blocklist`) — item tags whose members are never
   absorbed by any adapter.
 - `bookBlocklistMods` default now also includes `rpglore`.
 
@@ -587,17 +610,17 @@ scrollable library with favorites.
 - **Minecraft Comes Alive integration.** When `mca` is loaded, its lore books (`mca:book_*`), Family Tree, and registry books are registered automatically by scanning the item registry.
 - **Better Animals Plus integration.** `betteranimalsplus:animal_dictionary` is registered automatically when the mod is loaded.
 - **Immersive Engineering & Modonomicon integrations.** `immersiveengineering:manual` is registered automatically when IE is loaded; Modonomicon book items are registered by scanning its namespace (like the MCA scan).
-- **Datapack-defined books.** Packmakers can declare single-item books in `data/<namespace>/runictome/books/*.json` (`{ "item": "modid:item", "name": "Display Name" }`) — no code or config edits. Definitions are applied server-side on datapack load and synced to clients (`SyncBookDefsPacket`) so they display and open correctly on dedicated servers too.
+- **Datapack-defined books.** Packmakers can declare single-item books in `data/<namespace>/guidetome/books/*.json` (`{ "item": "modid:item", "name": "Display Name" }`) — no code or config edits. Definitions are applied server-side on datapack load and synced to clients (`SyncBookDefsPacket`) so they display and open correctly on dedicated servers too.
 - **Searchable, scrollable tome UI.** The library is now a scrolling list (`ObjectSelectionList`) with a search box, real item icons, and an unlocked-book count, replacing the paginated vanilla-book layout. **Favorites:** right-click an entry to pin it to the top; favorites are persisted per-player and synced. Left-click opens; a failed open now reports to the player instead of silently doing nothing.
 - **Server-side re-open path.** Client→server `OpenBookPacket` plus `GuideSystemAdapter.openServer` let books that open their GUI from the server (e.g. Minecraft Comes Alive's `OpenGuiRequest`) re-open correctly from the tome. `UseSimulator` gained a server-side `simulateServerUse`. Client-driven books (Patchouli, Tinkers) are unaffected — Patchouli overrides `openServer` to a no-op.
 - **Openable IMC books.** The `register_book` IMC message now accepts an `ImcBook(BookKey, ItemStack)` payload; the supplied item is used as the list icon and replayed via `UseSimulator` to actually open the book. A plain `BookKey` payload still works (message-only).
 - **Explicit adapter precedence.** `GuideSystemAdapter.priority()` (default `100`, heuristic `0`) determines identification order, replacing the previous implicit dependence on registration order.
-- **API version constant.** `RunicTomeAPI.API_VERSION` lets integrators detect compatibility.
+- **API version constant.** `GuideTomeAPI.API_VERSION` lets integrators detect compatibility.
 
 ### Changed
 
 - **Non-destructive absorption.** Unlock now returns an `UnlockResult` (`ADDED` / `ALREADY_HAD` / `FAILED`); the source item is consumed only once the book is confirmed stored. If the capability is missing or an error occurs, the item is left in the world/inventory instead of being silently destroyed (pickup, craft, and sweep paths).
-- **Corruption-tolerant data loading.** `BookKey.fromNbt` returns an `Optional` (via `ResourceLocation.tryParse` with blank-rejection) and `RunicTomeData` skips malformed or duplicate entries, so one bad entry can no longer abort capability/data loading.
+- **Corruption-tolerant data loading.** `BookKey.fromNbt` returns an `Optional` (via `ResourceLocation.tryParse` with blank-rejection) and `GuideTomeData` skips malformed or duplicate entries, so one bad entry can no longer abort capability/data loading.
 - **`UseSimulator` failure feedback.** A foreign `use()` that throws now logs a stack trace and shows the player an "open failed" message instead of silently no-opping; the borrowed inventory slot is always restored.
 - **Reduced network traffic.** A normal unlock sends only the incremental `UnlockBookPacket`; the full `SyncDataPacket` is reserved for login/respawn/dimension change.
 - **Network protocol bumped to `2`** (new packets; clients and servers must both update).
@@ -613,14 +636,14 @@ scrollable library with favorites.
 
 ### Fixed
 
-- **Unlock toasts showed the book ID instead of its name.** When a book was absorbed, the toast displayed the raw `ResourceLocation` (e.g. `patchouli:book_of_the_dead`) instead of the human-readable title. `ClientDataCache.acceptUnlock` now resolves the display name through `RunicTomeAPI.adapterFor(systemId).displayName(key)` — matching what the tome's library screen already did. Patchouli books render their real localized titles; item-based books render their item display component.
+- **Unlock toasts showed the book ID instead of its name.** When a book was absorbed, the toast displayed the raw `ResourceLocation` (e.g. `patchouli:book_of_the_dead`) instead of the human-readable title. `ClientDataCache.acceptUnlock` now resolves the display name through `GuideTomeAPI.adapterFor(systemId).displayName(key)` — matching what the tome's library screen already did. Patchouli books render their real localized titles; item-based books render their item display component.
 
 ### Added
 
 - **`ui.showUnlockToast`** (bool, default `true`) — mutes the unlock toast per client.
 - **`performance.sweepIntervalTicks`** (int, default `20`, range `1..1200`) — how often the server sweeps player inventories for unabsorbed books. Set to `1` to restore the previous per-tick behaviour. Pickup/craft/smelt/container-close events remain handled separately and are unaffected.
 - **`items.grantTomeOnFirstJoin`** (bool, default `true`) — disable the auto-grant for servers that distribute the tome via quest rewards or starting kits.
-- **`com.otectus.runictome.api.NameFormat`** public helper — `titleCase(String)` extracted from `PatchouliGuideAdapter` so third-party adapters can reuse the same fallback formatter.
+- **`com.otectus.guidetome.api.NameFormat`** public helper — `titleCase(String)` extracted from `PatchouliGuideAdapter` so third-party adapters can reuse the same fallback formatter.
 - **Nicer default `GuideSystemAdapter.displayName`.** The interface default now returns `titleCase(key.bookId().getPath())` instead of the raw `ResourceLocation` string. Adapters that don't override `displayName` get readable fallbacks for free.
 
 ### Changed
@@ -635,11 +658,11 @@ scrollable library with favorites.
 
 ### Added
 
-- **Custom item texture.** The Runic Tome now uses a dedicated sprite (`assets/runictome/textures/item/runic_tome.png`) instead of the vanilla `written_book` texture. Model `runictome:item/runic_tome` rewired accordingly.
+- **Custom item texture.** The Guide Tome now uses a dedicated sprite (`assets/guidetome/textures/item/guide_tome.png`) instead of the vanilla `written_book` texture. Model `guidetome:item/guide_tome` rewired accordingly.
 
 ### Changed
 
-- **Soulbound on death.** The Runic Tome is no longer dropped on death. At `LivingDropsEvent` the tome is intercepted, its count stashed on the player's capability, and restored on `PlayerEvent.Clone`. Persists across server crashes between death and respawn. `keepInventory=true` is honored (no double-give). Non-death clones (dimension change, End return) are a no-op.
+- **Soulbound on death.** The Guide Tome is no longer dropped on death. At `LivingDropsEvent` the tome is intercepted, its count stashed on the player's capability, and restored on `PlayerEvent.Clone`. Persists across server crashes between death and respawn. `keepInventory=true` is honored (no double-give). Non-death clones (dimension change, End return) are a no-op.
 
 ## [0.1.0] — 2026-04-13
 
@@ -647,11 +670,11 @@ First public release.
 
 ### Added
 
-- **Runic Tome item.** Epic rarity, stacks to 1, fire-resistant. Granted automatically the first time a player joins a world (`FirstJoinHandler`).
-- **Soulbound behavior.** The Runic Tome is never dropped on death — any tome in the player's inventory at death is intercepted in `LivingDropsEvent`, its count is recorded in a persisted `stashedTomes` field on the player's capability, and the tome is restored to the new player's inventory during `PlayerEvent.Clone`. The stash survives server crashes between death and respawn because it's persisted to disk alongside the rest of `RunicTomeData`. Non-death clones (dimension change, End return) are a no-op. `keepInventory=true` is honored — `LivingDropsEvent` isn't fired and the vanilla path keeps the tome intact with no double-give.
-- **Per-player virtual book capability.** Unlocked books are stored in a persistent `IRunicTomeData` capability attached to each player; persisted across death, dimension change, and item loss.
-- **Server → client sync.** Custom packet layer (`RunicTomeNetwork`, `UnlockBookPacket`) pushes unlock events to the client-side `ClientDataCache`; full state syncs on login via `CapabilityEvents.syncTo`.
-- **Vanilla-book-styled GUI.** `RunicTomeScreen` renders the vanilla `textures/gui/book.png` at 192×192 with paginated clickable entries. Page forward/back via vanilla `PageButton` widgets or ←/→ keys. Entries land directly on page 0; clicking one closes the tome and delegates to the adapter's `open()` method.
+- **Guide Tome item.** Epic rarity, stacks to 1, fire-resistant. Granted automatically the first time a player joins a world (`FirstJoinHandler`).
+- **Soulbound behavior.** The Guide Tome is never dropped on death — any tome in the player's inventory at death is intercepted in `LivingDropsEvent`, its count is recorded in a persisted `stashedTomes` field on the player's capability, and the tome is restored to the new player's inventory during `PlayerEvent.Clone`. The stash survives server crashes between death and respawn because it's persisted to disk alongside the rest of `GuideTomeData`. Non-death clones (dimension change, End return) are a no-op. `keepInventory=true` is honored — `LivingDropsEvent` isn't fired and the vanilla path keeps the tome intact with no double-give.
+- **Per-player virtual book capability.** Unlocked books are stored in a persistent `IGuideTomeData` capability attached to each player; persisted across death, dimension change, and item loss.
+- **Server → client sync.** Custom packet layer (`GuideTomeNetwork`, `UnlockBookPacket`) pushes unlock events to the client-side `ClientDataCache`; full state syncs on login via `CapabilityEvents.syncTo`.
+- **Vanilla-book-styled GUI.** `GuideTomeScreen` renders the vanilla `textures/gui/book.png` at 192×192 with paginated clickable entries. Page forward/back via vanilla `PageButton` widgets or ←/→ keys. Entries land directly on page 0; clicking one closes the tome and delegates to the adapter's `open()` method.
 - **Automatic absorption pipeline.** Multiple redundant paths ensure books are absorbed the instant they enter an inventory:
   - `EntityItemPickupEvent` — ground pickup (priority `HIGH`, cancels the pickup and discards the ItemEntity).
   - `PlayerEvent.ItemCraftedEvent` / `ItemSmeltedEvent` — crafting and smelting output.
@@ -665,10 +688,10 @@ First public release.
   - Client-side book opening via `IPatchouliAPI.openBookGUI(ResourceLocation)`.
   - Book display names read from `Book.name` (supports both translation keys and literal strings); falls back to a title-cased book ID.
 - **Tinkers' Construct integration.** All six standard books registered automatically when `tconstruct` is loaded: Materials and You, Puny Smelting, Mighty Smelting, Fantastic Foundry, Encyclopedia of Tinkering, Tinkers' Gadgetry. Uses the generic `ItemBasedAdapter`.
-- **Config-driven book allowlist.** `extraBookItemIds` in `runictome-common.toml` lets modpack authors register any standalone item as a guide book without code changes. Invalid/missing entries are logged and skipped.
-- **Public integration API.** `RunicTomeAPI.registerAdapter(GuideSystemAdapter)` and `GuideSystemAdapter` interface allow third-party mods to register their own guide systems.
-- **IMC integration.** `InterModComms.sendTo("runictome", "register_adapter", ...)` supports mods that don't want a compile-time dependency on Runic Tome. Handled by `ImcHandler`.
-- **Diagnostic logging.** On startup, logs `"Runic Tome: registered N guide-book adapter(s): [...]"` at INFO. On first absorption of an unrecognised book-like item (name contains "book"/"manual"/"guide"/"lexicon"/"tome"), logs a once-per-item hint at INFO telling the user to add it to `extraBookItemIds`.
+- **Config-driven book allowlist.** `extraBookItemIds` in `guidetome-common.toml` lets modpack authors register any standalone item as a guide book without code changes. Invalid/missing entries are logged and skipped.
+- **Public integration API.** `GuideTomeAPI.registerAdapter(GuideSystemAdapter)` and `GuideSystemAdapter` interface allow third-party mods to register their own guide systems.
+- **IMC integration.** `InterModComms.sendTo("guidetome", "register_adapter", ...)` supports mods that don't want a compile-time dependency on Guide Tome. Handled by `ImcHandler`.
+- **Diagnostic logging.** On startup, logs `"Guide Tome: registered N guide-book adapter(s): [...]"` at INFO. On first absorption of an unrecognised book-like item (name contains "book"/"manual"/"guide"/"lexicon"/"tome"), logs a once-per-item hint at INFO telling the user to add it to `extraBookItemIds`.
 
 ### Known good with
 

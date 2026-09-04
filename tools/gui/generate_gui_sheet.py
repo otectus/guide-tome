@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Generates the Runic Tome's GUI art: the sprite sheet and the Curios empty-slot icon.
+"""Generates the Guide Tome's GUI art: the sprite sheet and the Curios empty-slot icon.
 
     python tools/gui/generate_gui_sheet.py            # write + verify + print hashes
     python tools/gui/generate_gui_sheet.py --check    # verify the committed PNGs match
 
 Outputs:
-    src/main/resources/assets/runictome/textures/gui/runic_tome.png            256x256 RGBA
-    src/main/resources/assets/runictome/textures/slot/empty_runic_tome_slot.png  16x16 RGBA
+    src/main/resources/assets/guidetome/textures/gui/guide_tome.png            256x256 RGBA
+    src/main/resources/assets/guidetome/textures/slot/empty_guide_tome_slot.png  16x16 RGBA
 
 The 256x256 sheet size is load-bearing, not cosmetic. GuiGraphics.blitNineSliced routes through
 blit(loc, x, y, u, v, w, h) and blitRepeating(...), both of which hardcode a 256x256 texture in
@@ -53,8 +53,8 @@ from pathlib import Path
 from PIL import Image, PngImagePlugin
 
 SIZE = 256
-OUT = Path("src/main/resources/assets/runictome/textures/gui/runic_tome.png")
-OUT_SLOT = Path("src/main/resources/assets/runictome/textures/slot/empty_runic_tome_slot.png")
+OUT = Path("src/main/resources/assets/guidetome/textures/gui/guide_tome.png")
+OUT_SLOT = Path("src/main/resources/assets/guidetome/textures/slot/empty_guide_tome_slot.png")
 
 # --------------------------------------------------------------------------------------------
 # Palette -- vanilla 1.20.1's own greys, sampled not guessed.
