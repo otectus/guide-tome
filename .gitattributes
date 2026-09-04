@@ -1,0 +1,5 @@
+# Shell scripts must stay LF: Linux treats "#!/bin/sh" as a missing interpreter (CI exit 127).
+gradlew text eol=lf
+*.sh text eol=lf
+.github/workflows/*.yml text eol=lf
+gradlew.bat text eol=crlf
