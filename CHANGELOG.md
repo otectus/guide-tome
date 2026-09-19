@@ -2,6 +2,37 @@
 
 All notable changes to Guide Tome are documented here. Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this project uses [Semantic Versioning](https://semver.org/).
 
+## [1.0.2] - 2026-09-19
+
+**Compatibility.** Network protocol stays `6`, public API stays `4`, and book keys, saves, and
+datapacks require no migration. Use the same Guide Tome version on the client and server.
+
+**Upgrading.** Absorption now always consumes exactly one item, and only when a new book key is
+stored. The deprecated `absorbWholeStack` key remains readable but is ignored; existing configs
+containing `true` automatically receive the conserving behavior. A library still retains one
+physical stack per key: the first stored variant remains available for extraction, while later
+variants with the same key stay physical. Copies destroyed by older releases were never counted,
+so this release cannot reconstruct their historical quantity.
+
+### Fixed
+
+- **Absorption no longer destroys stacks or duplicates.** Pickup, inventory, crafting-output, and
+  smelting-output paths consume one source item only for `ADDED`; `ALREADY_HAD` and `FAILED` leave
+  every copy physical. Crafting and smelting callbacks now queue an end-of-server-tick scan of the
+  live inventory, offhand, and carried cursor instead of mutating an event snapshot.
+- **The tome-plus-books recipe preserves books it did not store.** Preview assembly remains pure.
+  During the authoritative server craft, `getRemainingItems` commits each filing and returns a
+  duplicate or failed book to its original grid slot; it no longer relies on an inventory or drop
+  refund.
+- **Copying now enforces the current safety contract.** Every copy must pass the global absorption
+  policy. Plain, writable, and written vanilla books are intrinsically allowed; other items must be
+  recognized as the entry's exact `BookKey`, which also permits safe recognized legacy entries.
+  Enchanted books, knowledge books, stacks with stored enchantments, excluded functional items, and
+  mismatched or unrecognized entries are refused. Extraction and recovery behavior is unchanged.
+- **Apotheosis enchanting, scrapping, and extraction tomes are hard-protected.** Twelve known item
+  IDs and four verified tome class hierarchies are rejected before tags, adapters, and explicit
+  crafting can claim them; subclasses registered by addons under other namespaces are protected.
+
 ## [1.0.1] - 2026-09-04
 
 **Compatibility.** Network protocol stays `6`, public API stays `4`, saves and datapacks are unchanged. No new config keys.

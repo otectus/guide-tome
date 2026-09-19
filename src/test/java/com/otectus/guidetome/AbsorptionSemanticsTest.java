@@ -18,20 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/**
- * Pins the absorption contract that the item-consumption decision depends on (RT-01, and the
- * fail-closed guarantee behind {@link UnlockResult}).
- *
- * <p><b>Documented, intentional behaviour:</b> absorption is deduplicating. Only one copy of a book
- * is ever retained. By default the whole source stack is consumed — absorbing a stack of N identical
- * guide books yields exactly one extractable copy and destroys the other N−1. These tests exist so
- * that policy cannot change by accident; changing it is a deliberate product decision, not a bug fix.
- *
- * <p>Since 0.6.0 the <em>consumption</em> half of that contract is configurable via
- * {@code absorbWholeStack}, which defaults to the behaviour pinned here. What each mode consumes is
- * covered by {@code AbsorptionConsumptionTest}; the storage contract below is unaffected by it —
- * one retained copy either way.
- */
+/** One retained copy is backed by one consumed physical item; duplicates stay physical. */
 class AbsorptionSemanticsTest {
 
     private static final ResourceLocation HEURISTIC = new ResourceLocation("guidetome", "heuristic");
@@ -56,16 +43,17 @@ class AbsorptionSemanticsTest {
         GuideTomeData data = new GuideTomeData();
         BookKey key = new BookKey(HEURISTIC, new ResourceLocation("mod", "field_guide"));
 
-        assertTrue(data.unlockBook(key, new ItemStack(Items.WRITTEN_BOOK, 16)));
+        ItemStack source = new ItemStack(Items.WRITTEN_BOOK, 16);
+        assertTrue(data.unlockBook(key, source));
 
         assertEquals(1, data.getBookStack(key).getCount(),
-                "the retained copy is normalized to one item; the rest of the stack is consumed");
-        assertEquals(16, new ItemStack(Items.WRITTEN_BOOK, 16).getCount(),
+                "the retained copy is normalized to one item");
+        assertEquals(16, source.getCount(),
                 "sanity: the source stack itself is untouched by unlockBook");
     }
 
     @Test
-    void absorbingTheSameBookTwiceReportsAlreadyHadAndStillConsumes() {
+    void absorbingTheSameBookTwicePreservesTheDuplicate() {
         GuideTomeData data = new GuideTomeData();
         BookKey key = new BookKey(HEURISTIC, new ResourceLocation("mod", "field_guide"));
 
@@ -73,12 +61,10 @@ class AbsorptionSemanticsTest {
         assertFalse(data.unlockBook(key, new ItemStack(Items.WRITTEN_BOOK)),
                 "a duplicate is not newly unlocked");
 
-        // isStored() is the safety gate: it authorizes consumption but no longer decides how much.
-        // Under the default absorbWholeStack the duplicate is destroyed, which is the deduplicating
-        // premise of the mod; AbsorptionConsumptionTest pins both modes.
+        // Storage success and permission to consume are different contracts.
         assertTrue(UnlockResult.ALREADY_HAD.isStored());
         assertTrue(UnlockResult.ADDED.isStored());
-        assertEquals(1, AbsorptionPolicy.consumptionFor(UnlockResult.ALREADY_HAD, 1, true));
+        assertEquals(0, AbsorptionPolicy.consumptionFor(UnlockResult.ALREADY_HAD, 1, true));
     }
 
     @Test

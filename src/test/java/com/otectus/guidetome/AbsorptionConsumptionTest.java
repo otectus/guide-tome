@@ -9,15 +9,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-/**
- * Pins {@link AbsorptionPolicy#consumptionFor}, the single decision shared by every absorption site
- * (pickup, craft, smelt, inventory sweep).
- *
- * <p>Before 0.6.0 each site made this decision itself as "consume everything if
- * {@code result.isStored()}", which is why absorbing a stack of eight manuals destroyed seven of
- * them (RT-01). The behaviour is unchanged by default; these tests exist so the two modes cannot
- * drift apart or be changed by accident.
- */
+/** Pins conservation even when an upgraded installation retains absorbWholeStack=true. */
 class AbsorptionConsumptionTest {
 
     @BeforeAll
@@ -64,21 +56,21 @@ class AbsorptionConsumptionTest {
         assertEquals(0, AbsorptionPolicy.consumptionFor(null, 64, false));
     }
 
-    // ---------------------------------------------------------------- wholeStack = true (default)
+    // ---------------------------------------------------------------- legacy config value
 
     @Test
-    void wholeStackModeConsumesTheEntireStackOnFirstAbsorption() {
-        assertEquals(8, AbsorptionPolicy.consumptionFor(UnlockResult.ADDED, 8, true),
-                "the documented pre-0.6.0 behaviour: one copy is retained and the rest destroyed");
+    void legacyWholeStackModeConsumesOnlyTheRetainedCopy() {
+        assertEquals(1, AbsorptionPolicy.consumptionFor(UnlockResult.ADDED, 8, true),
+                "old configs must not authorize destroying the other seven copies");
     }
 
     @Test
-    void wholeStackModeAlsoConsumesADuplicateOutright() {
-        assertEquals(8, AbsorptionPolicy.consumptionFor(UnlockResult.ALREADY_HAD, 8, true),
-                "picking up a book already owned destroys it — the deduplicating premise");
+    void legacyWholeStackModePreservesDuplicates() {
+        assertEquals(0, AbsorptionPolicy.consumptionFor(UnlockResult.ALREADY_HAD, 8, true),
+                "a library entry does not authorize destroying additional physical copies");
     }
 
-    // ---------------------------------------------------------------- wholeStack = false
+    // ---------------------------------------------------------------- safe config value
 
     @Test
     void perItemModeConsumesExactlyOneForANewBook() {
@@ -112,9 +104,8 @@ class AbsorptionConsumptionTest {
     }
 
     @Test
-    void configuredOverloadDefaultsToWholeStackWhenTheSpecIsNotLoaded() {
-        // Unit tests and early-startup callers run without a loaded config; the documented default
-        // (and the behaviour of every release before 0.6.0) must be what they see.
-        assertEquals(8, AbsorptionPolicy.consumptionFor(UnlockResult.ADDED, 8));
+    void configuredOverloadIsSafeBeforeConfigLoads() {
+        // Early startup must obey the same conservation rule as a loaded world.
+        assertEquals(1, AbsorptionPolicy.consumptionFor(UnlockResult.ADDED, 8));
     }
 }

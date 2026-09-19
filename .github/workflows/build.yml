@@ -47,13 +47,18 @@ jobs:
       - name: Build
         run: ./gradlew build --no-daemon --stacktrace
 
+      - name: Run Forge runtime regressions
+        run: ./gradlew runGameTestServer --no-daemon --stacktrace
+
       - name: Upload test results
         # Always: a failing suite is exactly when the reports are worth reading.
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: test-results
-          path: build/test-results/test/
+          path: |
+            build/test-results/test/
+            build/gametest/logs/
           if-no-files-found: warn
 
       - name: Upload jar

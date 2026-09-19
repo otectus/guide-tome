@@ -16,9 +16,8 @@ import java.util.function.Predicate;
 /**
  * Decides whether a crafting grid holds "one Guide Tome plus books, and nothing else".
  *
- * <p>Both the recipe ({@link com.otectus.guidetome.recipe.TomeAbsorbRecipe}) and the handler that
- * performs the unlock ({@link com.otectus.guidetome.event.CraftingAbsorptionHandler}) call this, so
- * they can never disagree about which slots were accepted or under which key.
+ * <p>The recipe uses this for both matching and its server-side remaining-item commit, so preview
+ * and consumption cannot disagree about which slots were accepted or under which key.
  *
  * <p>The core {@link #scan(List, Predicate, Function)} takes its tome test and book resolver as
  * parameters. That keeps it pure and unit-testable without a running game — the item registry has no

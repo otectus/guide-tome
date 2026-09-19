@@ -33,6 +33,7 @@
   "guidetome.copy.disabled": "Book copying is disabled on this server.",
   "guidetome.copy.not_unlocked": "That book is not in your Guide Tome.",
   "guidetome.copy.no_item": "No physical item can be reconstructed for %s.",
+  "guidetome.copy.not_copyable": "%s cannot be copied safely. Extract the original instead.",
   "guidetome.copy.no_book": "Copying costs %s book(s); you do not have enough.",
   "guidetome.copy.delivery_failed": "Could not place or drop the copied book.",
   "guidetome.absorb.paused": "Guide Tome absorption paused. Books you pick up or craft will stay in your inventory.",

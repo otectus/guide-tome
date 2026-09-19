@@ -1,5 +1,6 @@
 package com.otectus.guidetome.impl;
 
+import com.otectus.guidetome.GuideTome;
 import com.otectus.guidetome.GuideTomeConfig;
 import com.otectus.guidetome.api.BookKey;
 import com.otectus.guidetome.api.IGuideTomeData;
@@ -7,6 +8,7 @@ import com.otectus.guidetome.capability.GuideTomeCapabilities;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.item.EnchantedBookItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
@@ -18,9 +20,9 @@ import java.util.List;
  *
  * <p>The difference from {@link BookExtraction} is the whole point: extraction moves a book out of
  * the tome, copying leaves the tome untouched and charges vanilla books instead. Because the entry
- * survives, the copy must carry {@link AbsorptionPolicy#EXTRACTED_MARKER} or the next inventory
- * sweep -- roughly one second later -- would absorb it straight back as an already-owned duplicate
- * and destroy it. Marking is what makes a copy usable as a shelf or item-frame book.
+ * survives, the copy carries {@link AbsorptionPolicy#EXTRACTED_MARKER} so ambient scans leave it
+ * alone. Marking makes that protection explicit and keeps copies usable as shelf and item-frame
+ * books without repeatedly reconsidering them for absorption.
  */
 public final class BookCopy {
 
@@ -32,6 +34,7 @@ public final class BookCopy {
         RATE_LIMITED,
         NOT_UNLOCKED,
         NO_PHYSICAL_ITEM,
+        NOT_COPYABLE,
         NO_COST_ITEM,
         DELIVERY_FAILED
     }
@@ -54,12 +57,19 @@ public final class BookCopy {
             return Result.NOT_UNLOCKED;
         }
 
-        ItemStack copy = prepareCopy(data, key);
+        ItemStack copy = BookExtraction.materialize(data, key);
         if (copy.isEmpty()) {
             player.displayClientMessage(
                     Component.translatable("guidetome.copy.no_item", key.bookId().toString()), false);
             return Result.NO_PHYSICAL_ITEM;
         }
+        copy.setCount(1);
+        if (!isCopyAllowed(copy, key)) {
+            player.displayClientMessage(
+                    Component.translatable("guidetome.copy.not_copyable", copy.getHoverName()), false);
+            return Result.NOT_COPYABLE;
+        }
+        AbsorptionPolicy.markExtracted(copy);
 
         int cost = costFor(player);
         Inventory inv = player.getInventory();
@@ -111,8 +121,51 @@ public final class BookCopy {
         ItemStack copy = BookExtraction.materialize(data, key);
         if (copy.isEmpty()) return ItemStack.EMPTY;
         copy.setCount(1);
+        if (!isCopyAllowed(copy, key)) return ItemStack.EMPTY;
         AbsorptionPolicy.markExtracted(copy);
         return copy;
+    }
+
+    /**
+     * Whether a materialized library entry is safe to duplicate. The check runs on an unmarked copy
+     * so the extraction marker itself does not decide the result, while every other global and
+     * structural exclusion still applies.
+     *
+     * <p>Simple vanilla documents are intrinsically recognized. Every non-vanilla item must still be
+     * recognized as this same library entry by the current adapter set. A retained stack or legacy
+     * adapter icon remains useful for extraction, but is not by itself enough evidence that minting
+     * unlimited copies is safe.
+     */
+    public static boolean isCopyAllowed(ItemStack stack, BookKey expectedKey) {
+        if (stack == null || stack.isEmpty() || expectedKey == null) return false;
+        ItemStack unmarked = stack.copyWithCount(1);
+        AbsorptionPolicy.clearExtracted(unmarked);
+        try {
+            if (AbsorptionPolicy.isExcludedForExplicitAction(unmarked)) return false;
+        } catch (Throwable t) {
+            GuideTome.LOGGER.error("Guide Tome: copy safety policy threw; refusing to copy", t);
+            return false;
+        }
+
+        // These carry progression or gameplay state and must remain movable only through extraction.
+        if (unmarked.is(Items.ENCHANTED_BOOK) || unmarked.is(Items.KNOWLEDGE_BOOK)
+                || !EnchantedBookItem.getEnchantments(unmarked).isEmpty()) {
+            return false;
+        }
+
+        if (unmarked.is(Items.BOOK) || unmarked.is(Items.WRITABLE_BOOK)
+                || unmarked.is(Items.WRITTEN_BOOK)) {
+            return true;
+        }
+
+        try {
+            return AdapterRegistry.get().identifyForExplicitAction(unmarked)
+                    .filter(expectedKey::equals)
+                    .isPresent();
+        } catch (Throwable t) {
+            GuideTome.LOGGER.error("Guide Tome: copy recognition threw; refusing to copy", t);
+            return false;
+        }
     }
 
     /** Creative players are never charged; everyone else pays the configured price. */

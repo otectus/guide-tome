@@ -2,11 +2,13 @@ package com.otectus.guidetome.impl;
 
 import com.otectus.guidetome.GuideTome;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -14,9 +16,9 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * Structural test for "this item does something when you use it" — a spell scroll, a spellbook, a
  * tool — as opposed to documentation the Guide Tome may absorb.
  *
- * <p>Inspection only: nothing here ever calls {@code use()}. The vanilla signals are checked first
- * because they need no mod to be loaded, then any probe a mod-specific integration registered, in
- * registration order; the first positive answer wins.
+ * <p>Inspection only: nothing here ever calls {@code use()}. Built-in known ids/classes and vanilla
+ * signals are checked without loading optional mods, then any probe a mod-specific integration
+ * registered, in registration order; the first positive answer wins.
  *
  * <p>{@link #FUNCTIONAL_PATH_MARKERS} is deliberately <em>not</em> consulted by {@link #evaluate}.
  * A substring in a registry path is a hint, not a rule: it stays advisory for the keyword heuristic
@@ -29,6 +31,7 @@ public final class FunctionalItemDetector {
 
     public enum Reason {
         NONE,
+        APOTHEOSIS_TOME,
         IRON_SCROLL,
         IRON_SPELLBOOK,
         IRON_SPELL_CONTAINER,
@@ -48,6 +51,31 @@ public final class FunctionalItemDetector {
     }
 
     private static final List<Probe> PROBES = new CopyOnWriteArrayList<>();
+
+    /**
+     * Apotheosis reforging tomes are gameplay items despite their documentation-like names. Keep
+     * this immutable id set here, beside the evidence that classifies them, so config defaults and
+     * runtime policy cannot drift onto different lists.
+     */
+    private static final Set<ResourceLocation> KNOWN_APOTHEOSIS_TOMES = Set.of(
+            id("boots_tome"),
+            id("bow_tome"),
+            id("chestplate_tome"),
+            id("helmet_tome"),
+            id("leggings_tome"),
+            id("fishing_tome"),
+            id("other_tome"),
+            id("pickaxe_tome"),
+            id("weapon_tome"),
+            id("scrap_tome"),
+            id("improved_scrap_tome"),
+            id("extraction_tome"));
+
+    private static final Set<String> APOTHEOSIS_TOME_CLASSES = Set.of(
+            "dev.shadowsoffire.apotheosis.ench.objects.TomeItem",
+            "dev.shadowsoffire.apotheosis.ench.objects.ScrappingTomeItem",
+            "dev.shadowsoffire.apotheosis.ench.objects.ImprovedScrappingTomeItem",
+            "dev.shadowsoffire.apotheosis.ench.objects.ExtractionTomeItem");
 
     /** Path substrings that mark an item as functional gear rather than documentation. */
     public static final List<String> FUNCTIONAL_PATH_MARKERS =
@@ -71,6 +99,13 @@ public final class FunctionalItemDetector {
 
     public static Decision evaluate(ItemStack stack) {
         if (stack == null || stack.isEmpty()) return Decision.NONE;
+
+        ResourceLocation itemId =
+                net.minecraftforge.registries.ForgeRegistries.ITEMS.getKey(stack.getItem());
+        if (isKnownApotheosisTome(itemId) || hasApotheosisTomeClass(stack.getItem())) {
+            return new Decision(true, Reason.APOTHEOSIS_TOME,
+                    itemId == null ? stack.getItem().getClass().getName() : itemId.toString());
+        }
 
         // Vanilla signals first: they cost nothing and hold on every pack. isEnchanted() reads the
         // live Enchantments list, not StoredEnchantments, so minecraft:enchanted_book stays clean.
@@ -106,6 +141,29 @@ public final class FunctionalItemDetector {
         return Decision.NONE;
     }
 
+    /** Immutable ids used by both runtime classification and the built-in hard-exclusion defaults. */
+    public static Set<ResourceLocation> knownApotheosisTomeIds() {
+        return KNOWN_APOTHEOSIS_TOMES;
+    }
+
+    /** Pure id check for diagnostics and regression tests; no Apotheosis classes are loaded. */
+    public static boolean isKnownApotheosisTome(ResourceLocation id) {
+        return id != null && KNOWN_APOTHEOSIS_TOMES.contains(id);
+    }
+
+    /**
+     * Matches the verified Apotheosis base classes by hierarchy name without a compile-time or
+     * reflective class-load dependency. This also protects addon subclasses registered under a
+     * different namespace.
+     */
+    public static boolean hasApotheosisTomeClass(Item item) {
+        if (item == null) return false;
+        for (Class<?> type = item.getClass(); type != null; type = type.getSuperclass()) {
+            if (APOTHEOSIS_TOME_CLASSES.contains(type.getName())) return true;
+        }
+        return false;
+    }
+
     /**
      * First {@link #FUNCTIONAL_PATH_MARKERS} entry contained in the id's lower-cased path. Advisory
      * only — see the class javadoc.
@@ -123,5 +181,9 @@ public final class FunctionalItemDetector {
         ResourceLocation id =
                 net.minecraftforge.registries.ForgeRegistries.ITEMS.getKey(stack.getItem());
         return id == null ? "" : id.toString();
+    }
+
+    private static ResourceLocation id(String path) {
+        return new ResourceLocation("apotheosis", path);
     }
 }

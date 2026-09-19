@@ -71,27 +71,22 @@ public final class AbsorptionHandler {
     @SubscribeEvent
     public static void onItemCrafted(PlayerEvent.ItemCraftedEvent event) {
         if (!GuideTomeConfig.COMMON.absorbOnCraft.get()) return;
-        handleCreation(event.getEntity(), event.getCrafting());
+        requestCreationSweep(event.getEntity());
     }
 
     @SubscribeEvent
     public static void onItemSmelted(PlayerEvent.ItemSmeltedEvent event) {
         if (!GuideTomeConfig.COMMON.absorbOnCraft.get()) return;
-        handleCreation(event.getEntity(), event.getSmelting());
+        requestCreationSweep(event.getEntity());
     }
 
-    private static void handleCreation(net.minecraft.world.entity.player.Player player, ItemStack stack) {
+    private static void requestCreationSweep(net.minecraft.world.entity.player.Player player) {
         if (!(player instanceof ServerPlayer sp)) return;
         if (GuideTomeAPI.isAbsorptionPaused(sp)) return;
-        Optional<BookKey> maybe = GuideTomeAPI.identify(stack);
-        if (maybe.isEmpty()) return;
-        UnlockResult result = GuideTomeAPI.unlockBook(sp, maybe.get(), stack);
-        // Only remove the crafted/smelted output once the book is reliably stored. Shrinking rather
-        // than zeroing lets absorbWholeStack=false leave the remainder of a multi-output recipe.
-        int consumed = AbsorptionPolicy.consumptionFor(result, stack.getCount());
-        if (consumed > 0) {
-            stack.shrink(consumed);
-        }
+        // The event stack is not guaranteed to be the live stack that vanilla ultimately places in
+        // an inventory or on the carried cursor. Defer until the end of the server tick and inspect
+        // those authoritative locations instead of unlocking from or shrinking this event snapshot.
+        ServerTickHandler.requestSweep(sp);
     }
 
     private static void logUnrecognizedBookLike(ItemStack stack) {

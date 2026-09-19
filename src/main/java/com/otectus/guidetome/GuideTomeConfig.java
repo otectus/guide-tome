@@ -1,13 +1,17 @@
 package com.otectus.guidetome;
 
+import com.otectus.guidetome.impl.FunctionalItemDetector;
 import net.minecraftforge.common.ForgeConfigSpec;
 
+import java.util.ArrayList;
 import java.util.List;
 
 public final class GuideTomeConfig {
 
-    public static final List<String> DEFAULT_ABSORB_EXCLUSION_ITEMS =
-            List.of(
+    public static final List<String> DEFAULT_ABSORB_EXCLUSION_ITEMS = defaultAbsorbExclusionItems();
+
+    private static List<String> defaultAbsorbExclusionItems() {
+        List<String> items = new ArrayList<>(List.of(
                     // Never absorbable by any adapter at any priority: absorbing the library itself
                     // would destroy it. The heuristic already skips this mod's namespace, but the
                     // tagged and extraBookItemIds adapters do not.
@@ -36,7 +40,13 @@ public final class GuideTomeConfig {
                     "goety:infernal_tome",
                     "goety:grimoire_of_goodwill",
                     "goety:grimoire_of_grounding",
-                    "goety:grimoire_of_grudges");
+                    "goety:grimoire_of_grudges"));
+        FunctionalItemDetector.knownApotheosisTomeIds().stream()
+                .map(Object::toString)
+                .sorted()
+                .forEach(items::add);
+        return List.copyOf(items);
+    }
     public static final List<String> DEFAULT_ABSORB_EXCLUSION_MODS =
             List.of("scriptor", "goetyawaken", "wrd");
 
@@ -93,11 +103,12 @@ public final class GuideTomeConfig {
     }
 
     /**
-     * Whether absorbing a book consumes the entire source stack. Tolerates an unloaded spec so unit
-     * tests and early-startup callers see the documented default.
+     * Legacy compatibility accessor. Absorption always conserves extras and consumes at most the
+     * single copy that was newly stored, even when an older TOML still contains {@code true}.
      */
+    @Deprecated(forRemoval = false)
     public static boolean absorbWholeStack() {
-        return !COMMON_SPEC.isLoaded() || COMMON.absorbWholeStack.get();
+        return false;
     }
 
     /**
@@ -153,16 +164,10 @@ public final class GuideTomeConfig {
             absorbOnCraft = b.comment("Absorb guide books produced by crafting or smelting.")
                     .define("absorbOnCraft", true);
             absorbWholeStack = b.comment(
-                    "Whether absorbing a book consumes the ENTIRE source stack (default, and the",
-                    "behavior of every release before 0.6.0). The Guide Tome only ever stores one",
-                    "copy of a book, so with this enabled a stack of 8 identical manuals yields one",
-                    "extractable copy and the other 7 are destroyed; picking up a book you already",
-                    "own destroys it outright.",
-                    "Set to false to consume exactly ONE item per newly-unlocked book and leave the",
-                    "rest physical. With false, a duplicate of a book you already own is never",
-                    "consumed at all -- extras stay in your inventory, on the ground, or in the",
-                    "crafting output.")
-                    .define("absorbWholeStack", true);
+                    "DEPRECATED AND IGNORED. Retained so older config files remain readable.",
+                    "Guide Tome now always consumes exactly ONE item when a book is newly added",
+                    "and never consumes duplicates or failed stores. Extra copies remain physical.")
+                    .define("absorbWholeStack", false);
             absorbViaCrafting = b.comment(
                     "Enable the crafting recipe that files books into the tome: place the Guide Tome",
                     "plus one or more books in any crafting grid (the 2x2 inventory grid or a crafting",
@@ -179,9 +184,9 @@ public final class GuideTomeConfig {
                     "off the ground would be indefensible.",
                     "Each stack is stored under its own entry (two written books with different titles",
                     "are two entries) and can be extracted again to recover the exact item.",
-                    "NOTE: the tome keeps exactly ONE copy per distinct book, so crafting in a second",
-                    "identical enchanted book destroys it. To allow written books but not enchanted",
-                    "ones, leave this enabled and add minecraft:enchanted_book to the",
+                    "A duplicate is left in the crafting grid rather than consumed. To allow written",
+                    "books but not enchanted ones, leave this enabled and add",
+                    "minecraft:enchanted_book to the",
                     "#guidetome:absorb_blocklist item tag.")
                     .define("craftingAcceptsVanillaBooks", true);
             b.pop();

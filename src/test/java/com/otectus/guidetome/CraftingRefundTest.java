@@ -11,15 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/**
- * Pins the decision {@code CraftingAbsorptionHandler} makes after each unlock.
- *
- * <p>{@code ResultSlot.onTake} removes exactly one item from every occupied grid slot once
- * {@code ItemCraftedEvent} returns, unconditionally. The handler therefore asks the shared contract
- * "should one item be consumed?" — {@code consumptionFor(result, 1)} — and refunds when the answer
- * is no. Sibling to {@link AbsorptionConsumptionTest}, so the crafting path provably cannot drift
- * from pickup, smelt and the inventory sweep.
- */
+/** Shared consumption contract; actual recipe remainders are covered by Forge GameTests. */
 class CraftingRefundTest {
 
     @BeforeAll
@@ -28,7 +20,7 @@ class CraftingRefundTest {
         Bootstrap.bootStrap();
     }
 
-    /** Mirrors the handler: vanilla is about to take one item — may it? */
+    /** Vanilla is about to take one ingredient; a remainder is required unless stored newly. */
     private static boolean refunds(UnlockResult result, boolean wholeStack) {
         return AbsorptionPolicy.consumptionFor(result, 1, wholeStack) <= 0;
     }
@@ -55,11 +47,8 @@ class CraftingRefundTest {
     }
 
     @Test
-    void aDuplicateFollowsTheAbsorbWholeStackContract() {
-        // absorbWholeStack=true is the deduplicating default: the tome keeps one copy and the
-        // duplicate is destroyed, exactly as on pickup.
-        assertFalse(refunds(UnlockResult.ALREADY_HAD, true));
-        // absorbWholeStack=false promises extras stay physical, so the craft hands it back.
+    void aDuplicateIsReturnedDespiteALegacyWholeStackSetting() {
+        assertTrue(refunds(UnlockResult.ALREADY_HAD, true));
         assertTrue(refunds(UnlockResult.ALREADY_HAD, false));
     }
 

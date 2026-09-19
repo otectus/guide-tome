@@ -54,6 +54,13 @@ public final class AbsorptionPolicy {
 
         ResourceLocation id = ForgeRegistries.ITEMS.getKey(stack.getItem());
         if (id != null) {
+            // These ids also remain in the built-in config union so an upgraded server exposes the
+            // protection in its effective policy. Classify them by evidence first, however, so a
+            // legacy retained tome is recoverable as a functional item rather than purge-only as an
+            // operator exclusion.
+            if (FunctionalItemDetector.isKnownApotheosisTome(id)) {
+                return new Decision(true, Reason.FUNCTIONAL_ITEM);
+            }
             if (exclusionItems.contains(id)) return new Decision(true, Reason.GLOBAL_ITEM);
             if (exclusionNamespaces.contains(id.getNamespace())) {
                 return new Decision(true, Reason.GLOBAL_NAMESPACE);
@@ -99,37 +106,30 @@ public final class AbsorptionPolicy {
 
     /**
      * How many items to consume from a source stack after an unlock attempt — the single decision
-     * every absorption site (pickup, craft, smelt, inventory sweep) must agree on.
+     * every absorption site must agree on.
      *
-     * <p>Two invariants hold regardless of configuration:
+     * <p>Two invariants always hold:
      * <ul>
-     *   <li>Nothing is ever consumed unless the book was reliably stored ({@link UnlockResult#isStored()}).
-     *       No storage, no consumption.</li>
+     *   <li>Only a newly added book consumes an item. A duplicate or failed store leaves every
+     *       physical copy alone.</li>
      *   <li>Never more than the stack actually holds.</li>
      * </ul>
      *
-     * <p>With {@code wholeStack} (the default and the behaviour of every release before 0.6.0) the
-     * entire stack is consumed, because the tome deduplicates to a single retained copy: absorbing
-     * eight identical manuals yields one extractable copy and destroys the rest.
-     *
-     * <p>With {@code wholeStack} disabled exactly one item is consumed, and only for a
-     * <em>newly</em> unlocked book. A duplicate of an already-owned book is deliberately left
-     * physical: {@link UnlockResult#ALREADY_HAD} must not consume here, or the periodic inventory
-     * sweep would drain a stack of duplicates one item per sweep — silently reproducing the very
-     * behaviour the option exists to switch off.
+     * <p>{@code wholeStack} is retained in the public signature for binary/source compatibility with
+     * integrations compiled against older releases. It is deliberately ignored: Guide Tome always
+     * conserves extra copies.
      *
      * @param available the source stack's current count.
      * @return the number of items to remove, in {@code [0, available]}.
      */
     public static int consumptionFor(UnlockResult result, int available, boolean wholeStack) {
-        if (result == null || !result.isStored() || available <= 0) return 0;
-        if (wholeStack) return available;
+        if (available <= 0) return 0;
         return result == UnlockResult.ADDED ? 1 : 0;
     }
 
-    /** {@link #consumptionFor(UnlockResult, int, boolean)} using the configured stack policy. */
+    /** Convenience overload for the always-conserving policy. */
     public static int consumptionFor(UnlockResult result, int available) {
-        return consumptionFor(result, available, GuideTomeConfig.absorbWholeStack());
+        return consumptionFor(result, available, false);
     }
 
     /**
@@ -186,6 +186,10 @@ public final class AbsorptionPolicy {
     public static List<ExcludedEntry> findExcluded(IGuideTomeData data) {
         List<ExcludedEntry> result = new ArrayList<>();
         for (BookKey key : data.getBooks()) {
+            if (FunctionalItemDetector.isKnownApotheosisTome(key.bookId())) {
+                result.add(new ExcludedEntry(key, Reason.FUNCTIONAL_ITEM));
+                continue;
+            }
             if (exclusionItems.contains(key.bookId())) {
                 result.add(new ExcludedEntry(key, Reason.GLOBAL_ITEM));
                 continue;

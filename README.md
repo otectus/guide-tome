@@ -15,14 +15,14 @@ No more dragging eight identical lexicons between ender chests. No more losing y
 
 ## Features
 
-- **Automatic absorption — never loses a book you don't already have.** Guide books are consumed from your inventory the moment they arrive — no interaction required. Works with ground pickup, crafting output, smelting output, container-close (quest rewards, FTB popups, chests), direct inventory grants (KubeJS, `/give`), and a low-frequency safety sweep (configurable). A book is only ever removed once it's confirmed stored in your tome — if storage fails, the item is left untouched.
-  **Absorption is deduplicating.** Exactly one copy of each book is ever retained, and extraction always returns one copy. What happens to the *rest* of a stack is controlled by `absorbWholeStack` (default `true`, matching every release before 0.6.0): absorbing a stack of eight identical lexicons stores one and destroys the other seven, and picking up a book you already have consumes it outright. Set `absorbWholeStack = false` to consume exactly one item per newly-unlocked book and leave the extras physical — duplicates of a book you already own are then never consumed at all.
-- **Add books deliberately, by crafting.** Put the Guide Tome and one or more books together in any crafting grid -- the 2x2 inventory grid or a 3x3 table -- and the output is the tome with those books filed into your library. Because it is an explicit act rather than an ambient sweep, this is the one channel that accepts a book you previously **extracted**, and the only way to store **vanilla** books: `book`, `writable_book`, `written_book`, `enchanted_book` and `knowledge_book` are never absorbed automatically. Each stack becomes its own entry, so two written books with different titles are two rows, and Extract returns the exact original item. An unrecognized item anywhere in the grid makes the recipe produce nothing, so nothing is ever consumed by surprise.
+- **Automatic absorption — never loses a book you don't already have.** Guide books are consumed from your inventory when they arrive — no interaction required. Works with ground pickup, container-close (quest rewards, FTB popups, chests), direct inventory grants (KubeJS, `/give`), crafting output, smelting output, and a low-frequency safety sweep (configurable). Crafted and smelted outputs are checked at the end of the server tick in their live inventory, offhand, or carried-cursor location. Exactly one item is removed only after a new entry is confirmed stored; failed stores and duplicates stay physical.
+  **Absorption is deduplicating and always conserves extras.** The first copy stored for a book key is retained for extraction. Later copies — including variants that resolve to that same key — remain physical, and only one item is consumed from the original stack when the key is first added. `absorbWholeStack` is deprecated and ignored; an old config containing `true` automatically gets this safe behavior.
+- **Add books deliberately, by crafting.** Put the Guide Tome and one or more books together in any crafting grid -- the 2x2 inventory grid or a 3x3 table -- and the output is the tome with those books filed into your library. Because it is an explicit act rather than an ambient sweep, this is the one channel that accepts a book you previously **extracted**, and the only way to store **vanilla** books: `book`, `writable_book`, `written_book`, `enchanted_book` and `knowledge_book` are never absorbed automatically. Each distinct key becomes its own entry, so two written books with different titles are two rows, and Extract returns the exact retained item. The preview does not change the library; the authoritative server craft stores the books, and any duplicate or failed store remains in its original grid slot. An unrecognized item anywhere in the grid makes the recipe produce nothing, so nothing is ever consumed by surprise.
 - **Wearable with Curios (optional).** With Curios installed the tome gets its own `guide_tome` slot with a matching book icon, so it stops occupying an inventory slot for the entire game. It stays in the slot through death regardless of `keepInventory`, and newly granted tomes go straight there when the slot is free. Curios is entirely optional — without it nothing changes.
 - **Virtual storage.** Unlocked books live in a per-player server-side capability, persisted to disk and synced to the client. No duplicated ItemStacks, no inventory clutter. Corrupt or outdated entries are skipped on load rather than breaking your save.
 - **Searchable library UI.** The tome opens to a scrolling list of your books with their real item icons and a live count. **Search** by name, **favorite** any book (right-click) to pin it to the top, and **left-click** to launch the original book's native GUI. A book that fails to open tells you why instead of silently doing nothing.
 - **Physical extraction.** Click **Extract** beside an entry to return one physical book with its retained data and remove it from the virtual library. Extracted copies carry a persistent marker that exempts them from automatic re-absorption — including after an inventory-full drop, and for any other player who later picks them up. **The exemption survives everything short of an explicit operator command:** nothing in normal play clears it, so extract only what you want to keep physical. An operator holding the book can undo a mistaken extraction with `/guidetome unmark`.
-- **Copies, for shelves and libraries.** Click **Copy** beside an entry to print a spare without giving the entry up. It costs `bookCopyCost` vanilla books (default one, and nothing at all in creative), and the copy carries the same never-re-absorb marker an extracted book does — which is the point: an unmarked duplicate of a book already in your library would be swallowed by the next inventory sweep about a second later. Copy is what you want for decorating a library room with item frames, lecterns and shelves; Extract is what you want for actually removing a book from the tome.
+- **Copies, for shelves and libraries.** Click **Copy** beside an entry to print a spare without giving the entry up. It costs `bookCopyCost` plain vanilla books (default one, and nothing at all in creative), and the copy carries the same never-re-absorb marker an extracted book does. Every copy must pass the current global safety policy. Plain books, writable books, and written books are intrinsically allowed; other items must still resolve to the entry's exact book key, which also permits safe recognized legacy entries. Enchanted books, knowledge books, stacks with stored enchantments, excluded functional items, and other entries no longer recognized under their original key cannot be copied. Extract remains available for moving the one retained item out of the tome.
 - **Pause absorption when you need to.** The **Absorb: On / Off** button at the bottom of the tome screen stops the tome taking books you pick up, craft or carry, so you can sort a chest of dungeon loot in peace. It is per-player, survives death and relogging, and does **not** block deliberate absorption — crafting a book into the tome still works while paused, as does `/guidetome unlock`.
 - **Patchouli support — zero compile-time dependency.** Guide Tome uses reflection to detect Patchouli at runtime and recognise **both** flavors of Patchouli books:
   - Generic `patchouli:guide_book` stacks with `{patchouli:book: "modid:book_id"}` NBT (fast NBT match).
@@ -43,7 +43,7 @@ The Guide Tome is a library for **persistent documentation** — game manuals, m
 - Functional or interactive book-shaped tools and gear
 - Damageable items or items with live enchantments
 
-A structural safety layer, separate from adapters and tags, vetoes absorption of damageable items, enchanted items, edible items, and (when Iron's Spells 'n Spellbooks is installed) its scrolls (`IScroll`), spellbooks (`SpellBook`), and spell containers (`ISpellContainer.isSpellContainer`). This gate runs before any adapter or the positive `#guidetome:guide_books` tag and cannot be overridden — not by configuration, not by crafting, not by any adapter priority.
+A structural safety layer, separate from adapters and tags, vetoes absorption of damageable items, enchanted items, edible items, and (when Iron's Spells 'n Spellbooks is installed) its scrolls (`IScroll`), spellbooks (`SpellBook`), and spell containers (`ISpellContainer.isSpellContainer`). Apotheosis's twelve known enchanting, scrapping, and extraction tome IDs are also hard-protected, along with the four verified Apotheosis tome class hierarchies so addon subclasses under other namespaces are covered. This gate runs before any adapter or the positive `#guidetome:guide_books` tag and cannot be overridden — not by configuration, not by crafting, not by any adapter priority.
 
 The heuristic catch-all skips items whose registry path contains functional keywords (`spell`, `scroll`, `caster`, `focus`, `rune`, `wand`, `skill`, `level`, `experience`, `xp`, `summon`, `ability`, `upgrade`, `necromancer`). This is advisory only and can be overridden by the `#guidetome:guide_books` tag for a legitimately-named guide the heuristic rejected.
 
@@ -72,8 +72,8 @@ Extracted copies show a tooltip explaining the marker and both recovery paths.
 4. Launch Minecraft. The tome will appear in your inventory the first time you join a world.
 
 **On a server, install the same version on both sides.** Guide Tome negotiates a network protocol
-version at login, and a mismatch is refused rather than silently tolerated. 1.0.0 uses protocol `6`,
-unchanged since 0.9.0; 0.6.0-0.8.x used `5`, so a 1.0.0 client cannot join a 0.8.x server or vice versa.
+version at login, and a mismatch is refused rather than silently tolerated. 1.0.2 uses protocol `6`,
+unchanged since 0.9.0; 0.6.0-0.8.x used `5`, so a 1.0.2 client cannot join a 0.8.x server or vice versa.
 
 ### For modpack authors
 
@@ -83,9 +83,9 @@ Guide Tome works out of the box with no configuration, but you can customise its
 [absorption]
     absorbOnPickup = true          # Absorb guide books picked up from the ground
     absorbOnCraft  = true          # Absorb crafted/smelted guide books
-    # true  = consume the whole source stack (one copy is kept, the rest destroyed)
-    # false = consume one item per newly-unlocked book and leave the extras physical
-    absorbWholeStack = true
+    # DEPRECATED AND IGNORED. Absorption always consumes one item only for a
+    # newly-added book; duplicates, failed stores, and extra copies stay physical.
+    absorbWholeStack = false
 
     # Tome + book(s) in a crafting grid -> the tome, with the books added.
     # Also accepts books that were previously extracted from the tome.
@@ -155,9 +155,11 @@ client config. The old common option is still read for one release so an existin
 silently reset — while both exist, a `false` in *either* file suppresses the toast. Set the client
 option; the common one will be removed in a future release.
 
-Pickup, crafting, smelting, and container-close absorb books the instant they arrive. The
-timer-driven sweep runs once per second by default (`sweepIntervalTicks = 20`) as a safety net for
-inventory inserts that bypass Forge events (`/give`, quest-reward grants, direct KubeJS inserts).
+Pickup and container-close can trigger absorption immediately. Crafting and smelting queue an
+end-of-server-tick scan after vanilla has placed the output, so the live inventory, offhand, and
+carried cursor are authoritative. The timer-driven sweep runs once per second by default
+(`sweepIntervalTicks = 20`) as a safety net for inventory inserts that bypass Forge events
+(`/give`, quest-reward grants, direct KubeJS inserts).
 
 **When config changes take effect.** Every option above is applied on config load *and* on config
 reload — including `extraBookItemIds`, `absorbUnknownBooks`, `bookKeywords`, `bookBlocklist` and

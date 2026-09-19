@@ -15,6 +15,14 @@ base {
 
 java.toolchain.languageVersion = JavaLanguageVersion.of(17)
 
+// Runtime regressions are loaded only by the headless GameTest run, never by the release jar.
+sourceSets {
+    gameTest {
+        compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
+        runtimeClasspath += sourceSets.main.output + sourceSets.main.runtimeClasspath
+    }
+}
+
 minecraft {
     mappings channel: mapping_channel, version: "${mapping_version}"
 
@@ -53,6 +61,10 @@ minecraft {
         }
 
         gameTestServer {
+            workingDirectory project.file('build/gametest')
+            mods {
+                "${mod_id}" { source sourceSets.gameTest }
+            }
             property 'forge.enabledGameTestNamespaces', mod_id
             property 'mixin.env.remapRefMap', 'true'
             property 'mixin.env.refMapRemappingFile', "${projectDir}/build/createSrgToMcp/output.srg"
