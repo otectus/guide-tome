@@ -13,6 +13,18 @@ No more dragging eight identical lexicons between ender chests. No more losing y
 
 ---
 
+## Documentation
+
+Full player and modpack documentation lives in [`docs/`](docs/README.md):
+
+- [Documentation Hub](docs/README.md) — complete index for players, server owners, and pack makers
+- [Getting Started](docs/GETTING_STARTED.md) — requirements, controls, Curios slot basics, and first 10 minutes
+- [Library & Absorption](docs/LIBRARY_AND_ABSORPTION.md) — auto-absorption, crafting recipe, copying, extracting, and reabsorbing
+- [Supported Mods & Safety](docs/SUPPORTED_MODS_AND_SAFETY.md) — built-in integrations, Patchouli/vanilla books, and functional-item protection
+- [Commands](docs/COMMANDS.md) · [Configuration](docs/CONFIGURATION.md) · [Compatibility](docs/COMPATIBILITY.md) · [Pack Authors](docs/PACK_AUTHORS.md) · [FAQ](docs/FAQ.md)
+
+---
+
 ## Features
 
 - **Automatic absorption — never loses a book you don't already have.** Guide books are consumed from your inventory when they arrive — no interaction required. Works with ground pickup, container-close (quest rewards, FTB popups, chests), direct inventory grants (KubeJS, `/give`), crafting output, smelting output, and a low-frequency safety sweep (configurable). Crafted and smelted outputs are checked at the end of the server tick in their live inventory, offhand, or carried-cursor location. Exactly one item is removed only after a new entry is confirmed stored; failed stores and duplicates stay physical.
@@ -72,8 +84,8 @@ Extracted copies show a tooltip explaining the marker and both recovery paths.
 4. Launch Minecraft. The tome will appear in your inventory the first time you join a world.
 
 **On a server, install the same version on both sides.** Guide Tome negotiates a network protocol
-version at login, and a mismatch is refused rather than silently tolerated. 1.0.2 uses protocol `6`,
-unchanged since 0.9.0; 0.6.0-0.8.x used `5`, so a 1.0.2 client cannot join a 0.8.x server or vice versa.
+version at login, and a mismatch is refused rather than silently tolerated. 1.0.4 uses protocol `6`,
+unchanged since 0.9.0; 0.6.0-0.8.x used `5`, so a 1.0.4 client cannot join a 0.8.x server or vice versa.
 
 ### For modpack authors
 
@@ -331,9 +343,9 @@ For a development client:
 
 ---
 
-## Architecture
+## Documentation & Internals
 
-For a deep dive into the mod's internals — capability design, server-authoritative filtering, adapter registry, reflective Patchouli integration, and more — see [`GUIDE-TOME-ARCHITECTURE.md`](./GUIDE-TOME-ARCHITECTURE.md).
+For full player guides, configuration tables, datapack schemas, Curios customization, and developer API/IMC notes, start at the [Documentation Hub](docs/README.md) or jump to [Compatibility](docs/COMPATIBILITY.md) and [Pack Authors](docs/PACK_AUTHORS.md).
 
 ---
 

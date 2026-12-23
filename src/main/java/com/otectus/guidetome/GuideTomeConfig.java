@@ -40,7 +40,9 @@ public final class GuideTomeConfig {
                     "goety:infernal_tome",
                     "goety:grimoire_of_goodwill",
                     "goety:grimoire_of_grounding",
-                    "goety:grimoire_of_grudges"));
+                    "goety:grimoire_of_grudges",
+                    // Functional entity-interaction tool (must stay in MAIN_HAND to inspect/teach NPCs).
+                    "magicnpcs:school_tome"));
         FunctionalItemDetector.knownApotheosisTomeIds().stream()
                 .map(Object::toString)
                 .sorted()
@@ -60,7 +62,8 @@ public final class GuideTomeConfig {
             List.of("irons_spellbooks", "ars_nouveau", "scriptor");
     public static final List<String> DEFAULT_BOOK_BLOCKLIST =
             List.of("minecraft:book", "minecraft:writable_book", "minecraft:written_book",
-                    "minecraft:enchanted_book", "minecraft:knowledge_book");
+                    "minecraft:enchanted_book", "minecraft:knowledge_book",
+                    "magicnpcs:school_tome");
     public static final List<String> DEFAULT_BOOK_KEYWORDS =
             List.of("book", "manual", "guide", "guidebook", "lexicon", "tome",
                     "dictionary", "codex", "almanac", "journal", "encyclopedia",

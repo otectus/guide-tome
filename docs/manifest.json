@@ -1,0 +1,82 @@
+{
+  "project_slug": "guide-tome",
+  "project_title": "Guide Tome",
+  "mod_id": "guidetome",
+  "publish_to_site": true,
+  "versions": ["1.20.1"],
+  "loaders": ["Forge"],
+  "guides": [
+    {
+      "file": "GETTING_STARTED.md",
+      "slug": "guide-tome-getting-started",
+      "title": "Guide Tome: Getting Started",
+      "nav_title": "Getting Started",
+      "section": "players",
+      "order": 1,
+      "summary": "Overview of Guide Tome for Minecraft 1.20.1 Forge, requirements, controls, Curios slot basics, and a quick walkthrough for your first ten minutes."
+    },
+    {
+      "file": "LIBRARY_AND_ABSORPTION.md",
+      "slug": "guide-tome-library-and-absorption",
+      "title": "Guide Tome: Library & Absorption",
+      "nav_title": "Library & Absorption",
+      "section": "players",
+      "order": 2,
+      "summary": "How the Guide Tome item, searchable library screen, automatic absorption, crafting recipe, copying, extracting, and reabsorption work."
+    },
+    {
+      "file": "SUPPORTED_MODS_AND_SAFETY.md",
+      "slug": "guide-tome-supported-mods-and-safety",
+      "title": "Guide Tome: Supported Mods & Safety",
+      "nav_title": "Supported Mods & Safety",
+      "section": "players",
+      "order": 3,
+      "summary": "Built-in mod integrations, reflective Patchouli and vanilla book handling, keyword catch-all rules, and unbreakable functional-item safety."
+    },
+    {
+      "file": "COMMANDS.md",
+      "slug": "guide-tome-commands",
+      "title": "Guide Tome: Commands",
+      "nav_title": "Commands",
+      "section": "pack-makers",
+      "order": 4,
+      "summary": "Complete reference for /guidetome operator commands: listing, giving, unlocking, recovering, purging, unmarking, identifying, and pack scanning."
+    },
+    {
+      "file": "CONFIGURATION.md",
+      "slug": "guide-tome-configuration",
+      "title": "Guide Tome: Configuration",
+      "nav_title": "Configuration",
+      "section": "pack-makers",
+      "order": 5,
+      "summary": "Complete reference for guidetome-common.toml and guidetome-client.toml options, defaults, valid ranges, reload timing, and deprecated keys."
+    },
+    {
+      "file": "COMPATIBILITY.md",
+      "slug": "guide-tome-compatibility",
+      "title": "Guide Tome: Compatibility",
+      "nav_title": "Compatibility",
+      "section": "pack-makers",
+      "order": 6,
+      "summary": "Optional Curios, Patchouli, and Iron's Spells integrations, protocol 6 multiplayer sync behavior, and the GuideTomeAPI and IMC developer hooks."
+    },
+    {
+      "file": "PACK_AUTHORS.md",
+      "slug": "guide-tome-pack-authors",
+      "title": "Guide Tome: Pack Authors",
+      "nav_title": "Pack Authors",
+      "section": "pack-makers",
+      "order": 7,
+      "summary": "Datapack book JSON schema, item tag overrides, Curios slot customization, recipe overrides, pack auditing, and world upgrade notes."
+    },
+    {
+      "file": "FAQ.md",
+      "slug": "guide-tome-faq",
+      "title": "Guide Tome: FAQ & Troubleshooting",
+      "nav_title": "FAQ & Troubleshooting",
+      "section": "players",
+      "order": 8,
+      "summary": "Answers to common gameplay, vanilla book, Curios, server protocol, config sync, and compatibility questions plus a bug-report checklist."
+    }
+  ]
+}

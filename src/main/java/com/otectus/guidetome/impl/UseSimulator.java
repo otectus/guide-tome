@@ -1,7 +1,6 @@
 package com.otectus.guidetome.impl;
 
 import com.otectus.guidetome.GuideTome;
-import net.minecraft.client.Minecraft;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionHand;
@@ -11,11 +10,10 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 
 /**
- * Client-only helper: temporarily swaps the selected hotbar slot for a
- * synthetic "virtual" stack, calls its {@code use} method so the foreign mod
- * opens its UI, then restores the original stack no matter what happens.
- * The synthetic stack is tagged so safety filters can drop it if a mod tries
- * to consume it.
+ * Replays native book {@code use()} calls on whichever logical side handles the opening path:
+ * temporarily swaps the selected hotbar slot for a synthetic "virtual" stack, invokes its
+ * {@code use} method, then restores the original stack no matter what happens. The synthetic
+ * stack is tagged so safety filters can drop it if a mod tries to consume it.
  */
 public final class UseSimulator {
 
@@ -25,7 +23,7 @@ public final class UseSimulator {
 
     public static void simulateClientUse(ItemStack fakeStack, Player player) {
         if (!player.level().isClientSide) return;
-        if (Minecraft.getInstance().player != player) return;
+        if (!player.isLocalPlayer()) return;
         // Never proceed with an empty stack: ItemStack.copy() on an empty stack returns the shared
         // ItemStack.EMPTY singleton, so setCount/getOrCreateTag below would write the virtual marker
         // into global state visible to every other mod. See prepare().

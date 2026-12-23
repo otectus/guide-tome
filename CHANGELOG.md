@@ -2,6 +2,19 @@
 
 All notable changes to Guide Tome are documented here. Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this project uses [Semantic Versioning](https://semver.org/).
 
+## [1.0.4] - 2026-12-23
+
+**Compatibility.** Network protocol stays `6`, public API stays `4`, and saves/datapacks/configs are unchanged.
+
+### Fixed
+
+- **Dedicated-server classload isolation in `UseSimulator`:** Replaced `Minecraft.getInstance().player != player` in `UseSimulator#simulateClientUse` with common `Player#isLocalPlayer()` and removed the `net.minecraft.client.Minecraft` import. Because server-side paths (`simulateServerUse`, `isVirtual`) live on `UseSimulator`, loading the class on a dedicated server previously risked resolving client-only `Minecraft` symbols.
+- **Magic NPCs School Tome (`magicnpcs:school_tome`) is hard-protected from absorption:** Added `magicnpcs:school_tome` to both the built-in global `absorbExclusionItems` defaults and the default heuristic `bookBlocklist` (unioned into existing configs on load), so this functional NPC-interaction item stays physical instead of being absorbed by the `tome` keyword.
+
+### Internal
+
+- **Bytecode isolation regression test (`ServerSideIsolationTest`):** Asserts that all compiled classes outside `com.otectus.guidetome.client` contain zero references to `net/minecraft/client/`.
+
 ## [1.0.2] - 2026-09-19
 
 **Compatibility.** Network protocol stays `6`, public API stays `4`, and book keys, saves, and
