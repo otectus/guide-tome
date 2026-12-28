@@ -28,6 +28,7 @@ public final class IronsSpellbooksDetector implements FunctionalItemDetector.Pro
     private static final String MOD_ID = "irons_spellbooks";
     private static final String SCROLL_CLASS = "io.redspace.ironsspellbooks.api.item.IScroll";
     private static final String SPELL_BOOK_CLASS = "io.redspace.ironsspellbooks.item.SpellBook";
+    private static final String SPELL_BOOK_IFACE = "io.redspace.ironsspellbooks.api.item.ISpellbook";
     private static final String SPELL_CONTAINER_CLASS =
             "io.redspace.ironsspellbooks.api.spells.ISpellContainer";
 
@@ -96,13 +97,23 @@ public final class IronsSpellbooksDetector implements FunctionalItemDetector.Pro
         }
 
         Predicate<ItemStack> spellBook = s -> false;
+        Class<?> spellBookClass = null;
+        Class<?> spellBookIface = null;
         try {
-            Class<?> cls = Class.forName(SPELL_BOOK_CLASS, false, loader);
-            spellBook = s -> cls.isInstance(s.getItem());
+            spellBookClass = Class.forName(SPELL_BOOK_CLASS, false, loader);
+        } catch (Throwable ignored) {}
+        try {
+            spellBookIface = Class.forName(SPELL_BOOK_IFACE, false, loader);
+        } catch (Throwable ignored) {}
+        if (spellBookClass != null || spellBookIface != null) {
+            final Class<?> bookCls = spellBookClass;
+            final Class<?> bookIface = spellBookIface;
+            spellBook = s -> (bookCls != null && bookCls.isInstance(s.getItem()))
+                    || (bookIface != null && bookIface.isInstance(s.getItem()));
             any = true;
-        } catch (Throwable t) {
-            GuideTome.LOGGER.warn("Guide Tome: could not resolve {} — Iron's spellbook check disabled",
-                    SPELL_BOOK_CLASS, t);
+        } else {
+            GuideTome.LOGGER.warn("Guide Tome: could not resolve {} or {} — Iron's spellbook check disabled",
+                    SPELL_BOOK_CLASS, SPELL_BOOK_IFACE);
         }
 
         Predicate<ItemStack> container = s -> false;

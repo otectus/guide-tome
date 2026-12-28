@@ -20,7 +20,10 @@ You have two options:
 2. **Temporary per-player pause:** Open the tome and click **Absorb: On** at the bottom-left to switch it to **Absorb: Off**. This pauses all automatic pickup, crafting/smelting, container-close, and periodic inventory sweeps until you turn it back on.
 
 **How do I put an extracted or copied book back into my Guide Tome?**
-Either **craft it with the Guide Tome** in any crafting grid, or **Sneak + Right-click** while holding the Guide Tome in your main hand and the extracted book in your offhand. (Both ignore the extraction marker while still enforcing all safety checks.)
+- **Modded guide books:** Either **craft it with the Guide Tome** in any 2×2 or 3×3 crafting grid, or **Sneak + Right-click** while holding the Guide Tome in your main hand and the extracted/copied book in your offhand.
+- **Vanilla books** (`book`, `writable_book`, `written_book`, `enchanted_book`, `knowledge_book`): **Craft it with the Guide Tome** in any crafting grid. Sneak + Right-click only resolves books through the adapter chain, so extracted/copied vanilla books are rejected by the offhand gesture and must be refiled via crafting.
+
+Both paths ignore the `guidetome:extracted` marker while continuing to enforce all global and structural safety checks.
 
 **Why didn't `absorbOnPickup = false` stop books from entering my tome?**
 `absorbOnPickup` only disables immediate ground-pickup interception (`EntityItemPickupEvent`). The periodic inventory sweep (`sweepIntervalTicks`) and container-close sweep continue to run unless the player switches on **Absorb: Off** in the tome screen or the item is marked `guidetome:extracted` / excluded via config or tags.
@@ -35,7 +38,7 @@ The item may not match any built-in integration or default keyword, or it may co
 - If it is legitimate documentation and not blocked by structural safety, add it via a datapack file at `data/<namespace>/guidetome/books/<name>.json`, add its item ID to `#guidetome:guide_books`, or add it to `extraBookItemIds` in `config/guidetome-common.toml`.
 
 **Why won't my dedicated server let me connect (protocol mismatch)?**
-Guide Tome enforces exact network protocol negotiation (`guidetome:main`). Version `1.0.3` uses **protocol `6`** (matching `0.9.0`–`1.0.2`), whereas `0.6.0`–`0.8.x` used protocol `5`. Update Guide Tome to the same version on both client and server.
+Guide Tome enforces exact network protocol negotiation (`guidetome:main`). Version `1.0.4` uses **protocol `6`** (matching `0.9.0`–`1.0.2`), whereas `0.6.0`–`0.8.x` used protocol `5`. Update Guide Tome to the same version on both client and server.
 
 **Custom books work in singleplayer, but on a dedicated server `extraBookItemIds` doesn't open properly.**
 Forge does **not** sync `COMMON` config (`guidetome-common.toml`) from server to clients. Either distribute the same `guidetome-common.toml` to clients, or move those custom definitions into a datapack under `data/<namespace>/guidetome/books/*.json`, which Guide Tome **does** sync automatically to connecting clients.
@@ -52,7 +55,7 @@ Make sure you are on Guide Tome `1.0.1` or newer. Custom Patchouli items use `NA
 
 Before opening an issue, gather the following details so it can be reproduced cleanly:
 
-1. **Versions:** Minecraft (`1.20.1`), Forge version, Guide Tome version (`1.0.3`), and whether you are playing singleplayer or a dedicated server (and confirm client/server versions match).
+1. **Versions:** Minecraft (`1.20.1`), Forge version, Guide Tome version (`1.0.4`), and whether you are playing singleplayer or a dedicated server (and confirm client/server versions match).
 2. **Diagnostic command output:**
    - For a specific item issue: hold the item and paste the output of `/guidetome debug identify`.
    - For pack-wide absorption questions: run `/guidetome debug scan` and attach `guidetome-scan.txt`.

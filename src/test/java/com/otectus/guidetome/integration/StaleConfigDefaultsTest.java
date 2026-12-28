@@ -32,6 +32,8 @@ class StaleConfigDefaultsTest {
         assertTrue(namespaces.contains("irons_spellbooks"));
         assertTrue(namespaces.contains("ars_nouveau"));
         assertTrue(namespaces.contains("scriptor"));
+        assertTrue(namespaces.contains("rpg_lore"));
+        assertTrue(namespaces.contains("occultism"));
     }
 
     @Test
@@ -54,6 +56,19 @@ class StaleConfigDefaultsTest {
 
         assertTrue(adapter.classify(new ResourceLocation("magicnpcs", "school_tome"), plain).isEmpty(),
                 "magicnpcs:school_tome is a functional NPC-interaction tool and must never be absorbed");
+        assertTrue(adapter.classify(new ResourceLocation("rpg_lore", "lore_book"), plain).isEmpty(),
+                "rpg_lore:lore_book is collected lore and must not be conflated with guidebooks");
+        assertTrue(adapter.classify(new ResourceLocation("rpg_lore", "lore_codex"), plain).isEmpty(),
+                "rpg_lore:lore_codex is RPG Lore's own codex and must not be absorbed");
+        // Occultism spirit binding/calling/taboo books are functional ritual gear, not guides;
+        // occultism:dictionary_of_spirits is claimed at priority 100 by ModonomiconGuideAdapter.
+        assertTrue(adapter.classify(new ResourceLocation("occultism", "book_of_binding_foliot"), plain).isEmpty());
+        assertTrue(adapter.classify(new ResourceLocation("occultism", "book_of_calling_foliot_lumberjack"), plain).isEmpty());
+        assertTrue(adapter.classify(new ResourceLocation("occultism", "taboo_book"), plain).isEmpty());
+        assertTrue(adapter.classify(new ResourceLocation("patchouli", "guide_book"), plain).isEmpty(),
+                "blank untagged patchouli:guide_book template must not fall through to heuristic");
+        assertTrue(adapter.classify(new ResourceLocation("modonomicon", "modonomicon"), plain).isEmpty(),
+                "blank untagged modonomicon:modonomicon template must not fall through to heuristic");
         // Pure right-click GUI companion guides remain absorbable.
         assertTrue(adapter.classify(new ResourceLocation("mcacrime", "field_guide"), plain).isPresent(),
                 "mcacrime:field_guide opens a pure GUI via use() and remains absorbable");

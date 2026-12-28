@@ -7,14 +7,15 @@ Guide Tome is designed to collect **persistent documentation** (manuals, lexicon
 Every item evaluated for automatic absorption passes through this pipeline in strict order:
 
 1. **Extraction & virtual markers** — Items carrying `guidetome:extracted` or `guidetome:virtual` are skipped immediately.
-2. **Global hard exclusions** — Built-in safety items/namespaces plus user-configured `absorbExclusionItems` and `absorbExclusionMods`.
-3. **Structural functional-item safety** — Un-overridable checks (`FunctionalItemDetector`) for damageable, live-enchanted, edible, Apotheosis tome, and Iron's Spells 'n Spellbooks items.
-4. **Blocklist tag** — `#guidetome:absorb_blocklist` (overrides every adapter and positive tag).
-5. **Explicit & mod adapters** (Priority `100`) — Patchouli, built-in mod adapters, config `extraBookItemIds`, datapack books (`data/<ns>/guidetome/books/*.json`), and IMC registrations.
-6. **Positive guide tag** (Priority `50`) — `#guidetome:guide_books` (`guidetome:tagged`).
-7. **Keyword catch-all** (Priority `0`) — `HeuristicBookAdapter` (when `absorbUnknownBooks = true`).
+2. **Known Apotheosis tome IDs** — All 12 built-in Apotheosis tome IDs are classified as `FUNCTIONAL_ITEM` ahead of `GLOBAL_ITEM` so legacy retained tomes can be recovered via `/guidetome recover` rather than treated as purge-only exclusions.
+3. **Global hard exclusions** — Built-in safety items/namespaces plus user-configured `absorbExclusionItems` (`GLOBAL_ITEM`) and `absorbExclusionMods` (`GLOBAL_NAMESPACE`).
+4. **Structural functional-item safety** — Un-overridable checks (`FunctionalItemDetector`) for Apotheosis tome class hierarchies, damageable items, live-enchanted items, edible items, and Iron's Spells 'n Spellbooks items.
+5. **Blocklist tag** — `#guidetome:absorb_blocklist` (overrides every adapter and positive tag).
+6. **Explicit & mod adapters** (Priority `100`) — Patchouli, built-in mod adapters, config `extraBookItemIds`, datapack books (`data/<ns>/guidetome/books/*.json`), and IMC registrations (ties break by first-registration order).
+7. **Positive guide tag** (Priority `50`) — `#guidetome:guide_books` (`guidetome:tagged`; skips `BlockItem`s).
+8. **Keyword catch-all** (Priority `0`) — `HeuristicBookAdapter` (`guidetome:heuristic`, when `absorbUnknownBooks = true`).
 
-> **Important:** Steps 2, 3, and 4 run **before** any adapter or positive tag. Even if an item is tagged in `#guidetome:guide_books` or added to `extraBookItemIds`, structural safety, global exclusions, and `#guidetome:absorb_blocklist` still prevent absorption — including during deliberate crafting.
+> **Important:** Steps 2–5 run **before** any adapter or positive tag. Even if an item is tagged in `#guidetome:guide_books` or added to `extraBookItemIds`, structural safety, global exclusions, and `#guidetome:absorb_blocklist` still prevent absorption — including during deliberate crafting.
 
 ---
 
@@ -31,8 +32,8 @@ All built-in integrations detect target mods at runtime and carry **zero hard co
 | **Immersive Engineering** (`immersiveengineering`) | `guidetome:immersiveengineering/manual` | `immersiveengineering:manual` (*Engineer's Manual*) |
 | **Integrated Dynamics** (`integrateddynamics`) | `guidetome:integrateddynamics/on_the_dynamics_of_integration` | `integrateddynamics:on_the_dynamics_of_integration` (*On the Dynamics of Integration*) |
 | **EvilCraft** (`evilcraft`) | `guidetome:evilcraft/origins_of_darkness` | `evilcraft:origins_of_darkness` (*Origins of Darkness*) |
-| **Modonomicon** (`modonomicon`) | `guidetome:modonomicon/<item>` | Automatically discovers `modonomicon` items whose path contains `book` or equals `modonomicon` |
-| **Vanilla Books** | `guidetome:vanilla` | **Crafting-only** (never auto-absorbed): `book`, `writable_book`, `written_book`, `enchanted_book`, and `knowledge_book` |
+| **Modonomicon** (`modonomicon`) | `guidetome:modonomicon` | NBT-aware adapter keyed on `"modonomicon:book_id"` (plus default-instance fallback and `occultism:dictionary_of_spirits`); blank untagged templates are ignored |
+| **Vanilla Books** | `guidetome:vanilla` | **Crafting-only** (never auto-absorbed; `identify()` always returns empty so it only handles display/opening/extraction for crafted vanilla books): `book`, `writable_book`, `written_book`, `enchanted_book`, and `knowledge_book` |
 
 ---
 
@@ -55,7 +56,7 @@ Even before checking keywords, `HeuristicBookAdapter` ignores:
 - Any `BlockItem` (bookshelves, lecterns, decorative blocks)
 - Items in the `guidetome` namespace
 - Items in `#guidetome:absorb_blocklist`
-- Items in `bookBlocklist` (built-in defaults: the 5 vanilla books) or `bookBlocklistMods` (built-in defaults: `irons_spellbooks`, `ars_nouveau`, `scriptor`)
+- Items in `bookBlocklist` (built-in defaults: the 5 vanilla books, `magicnpcs:school_tome`, and 7 blank Patchouli/Modonomicon template items) or `bookBlocklistMods` (built-in defaults: `irons_spellbooks`, `ars_nouveau`, `scriptor`, `rpg_lore`, `occultism`)
 - Damageable items or live-enchanted items
 - Items carrying meaningful NBT (any NBT key other than `Damage`, `RepairCost`, `HideFlags`, `display`, or `guidetome:virtual`)
 - Items whose registry path contains any **functional marker substring**:
@@ -73,7 +74,7 @@ Even before checking keywords, `HeuristicBookAdapter` ignores:
 - **Live-enchanted items** (`stack.isEnchanted()`; note that vanilla `enchanted_book` uses `StoredEnchantments`, not live `Enchantments`)
 - **Edible items** (`stack.getItem().isEdible()`)
 - **Apotheosis tomes:** All 12 known Apotheosis enchanting/scrapping/extraction tome IDs (`boots_tome`, `bow_tome`, `chestplate_tome`, `helmet_tome`, `leggings_tome`, `fishing_tome`, `other_tome`, `pickaxe_tome`, `weapon_tome`, `scrap_tome`, `improved_scrap_tome`, `extraction_tome`) **and** all 4 Apotheosis tome Java class hierarchies (`TomeItem`, `ScrappingTomeItem`, `ImprovedScrappingTomeItem`, `ExtractionTomeItem`), automatically protecting addon subclasses under other mod IDs
-- **Iron's Spells 'n Spellbooks:** When `irons_spellbooks` is installed, a reflective probe rejects any `IScroll`, any `SpellBook` subclass, and any item where `ISpellContainer.isSpellContainer(stack)` is true — protecting all Iron's Spells addons automatically
+- **Iron's Spells 'n Spellbooks:** When `irons_spellbooks` is installed, a reflective probe rejects any `IScroll`, any `SpellBook` or `ISpellbook` implementation, and any item where `ISpellContainer.isSpellContainer(stack)` is true — protecting all Iron's Spells addons automatically
 
 ## Built-in global hard exclusions
 
@@ -100,3 +101,5 @@ On every load and reload, `AbsorptionPolicy` merges your configured `absorbExclu
   - `jsg:notebook`, `jsg:page_notebook_empty`, `jsg:page_notebook_filled`
   - `valoria:summon_book`, `valoria:crystal_summon_book`, `valoria:necromancer_grimoire`
   - `goety:infernal_tome`, `goety:grimoire_of_goodwill`, `goety:grimoire_of_grounding`, `goety:grimoire_of_grudges`
+  - `magicnpcs:school_tome`
+  - `rpg_lore:lore_book`, `rpg_lore:lore_codex`

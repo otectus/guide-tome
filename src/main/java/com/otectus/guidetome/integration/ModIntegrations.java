@@ -6,6 +6,7 @@ import com.otectus.guidetome.api.GuideSystemAdapter;
 import com.otectus.guidetome.api.GuideTomeAPI;
 import com.otectus.guidetome.impl.AdapterRegistry;
 import com.otectus.guidetome.impl.ItemRefs;
+import com.otectus.guidetome.integration.modonomicon.ModonomiconGuideAdapter;
 import com.otectus.guidetome.integration.patchouli.PatchouliIntegration;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -103,7 +104,13 @@ public final class ModIntegrations {
             String p = id.getPath();
             if (p.contains("book") || p.contains("family_tree") || p.contains("dictionary")
                     || p.contains("registry")) {
-                if (registerSimpleBook(id.getNamespace(), p, "mca")) count++;
+                var item = ItemRefs.resolve(id);
+                if (item != null) {
+                    GuideTomeAPI.registerAdapter(new McaBookAdapter(
+                            new ResourceLocation(GuideTome.MOD_ID, "mca/" + p), id, item.getDescription().copy()));
+                    GuideTome.LOGGER.info("Registered mca adapter for {}", id);
+                    count++;
+                }
             }
         }
         GuideTome.LOGGER.info("Registered {} MCA book adapter(s)", count);
@@ -128,20 +135,14 @@ public final class ModIntegrations {
     }
 
     /**
-     * Modonomicon registers a distinct book item per book; scan its namespace for book-like items
-     * (mirrors {@link #registerMca}) rather than hard-coding a list that varies per pack.
+     * Modonomicon 1.20.1 keys every book (generic, colored variants, leaflets, and third-party
+     * subclasses) via the {@code "modonomicon:book_id"} NBT tag. Blank untagged template items
+     * cannot open any book and are intentionally left unabsorbed.
      */
     private static void registerModonomicon() {
         if (!ModList.get().isLoaded("modonomicon")) return;
-        int count = 0;
-        for (ResourceLocation id : ForgeRegistries.ITEMS.getKeys()) {
-            if (!"modonomicon".equals(id.getNamespace())) continue;
-            String p = id.getPath();
-            if (p.contains("book") || p.equals("modonomicon")) {
-                if (registerSimpleBook(id.getNamespace(), p, "modonomicon")) count++;
-            }
-        }
-        GuideTome.LOGGER.info("Registered {} Modonomicon book adapter(s)", count);
+        GuideTomeAPI.registerAdapter(new ModonomiconGuideAdapter());
+        GuideTome.LOGGER.info("Registered ModonomiconGuideAdapter (NBT-aware)");
     }
 
     static boolean registerSimpleBook(String namespace, String path, String systemPrefix) {

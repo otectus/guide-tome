@@ -7,6 +7,8 @@ import com.otectus.guidetome.api.GuideTomeAPI;
 import com.otectus.guidetome.api.UnlockResult;
 import com.otectus.guidetome.impl.AbsorptionLog;
 import com.otectus.guidetome.impl.AbsorptionPolicy;
+import com.otectus.guidetome.item.ModItems;
+import com.otectus.guidetome.recipe.TomeAbsorbRecipe;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
@@ -70,6 +72,11 @@ public final class AbsorptionHandler {
 
     @SubscribeEvent
     public static void onItemCrafted(PlayerEvent.ItemCraftedEvent event) {
+        if (event.getEntity() instanceof ServerPlayer sp
+                && ModItems.GUIDE_TOME.isPresent()
+                && event.getCrafting().is(ModItems.GUIDE_TOME.get())) {
+            TomeAbsorbRecipe.noteTomeCraftTake(sp);
+        }
         if (!GuideTomeConfig.COMMON.absorbOnCraft.get()) return;
         requestCreationSweep(event.getEntity());
     }

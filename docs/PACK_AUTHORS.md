@@ -21,9 +21,9 @@ Each file registers a priority-`100` `ItemBasedAdapter` on the server and **sync
 
 | Field | Required | Type | Description |
 |---|---|---|---|
-| `item` | Yes | `"modid:item_path"` | Registry ID of the guide book item to absorb and replay via `UseSimulator` |
+| `item` | Yes | `"modid:item_path"` | Registry ID of an installed guide book item to absorb and replay via `UseSimulator` (only reference items present in the modpack) |
 | `name` | No | String (max `256` chars) | Custom display title in the library list and unlock toast; omit or leave blank to use the item's localized name |
-| `system` | No | `"modid:system_path"` | Custom adapter `systemId`; defaults to `guidetome:datapack/<namespace>/<file_path>` |
+| `system` | No | `"modid:system_path"` | Custom adapter `systemId`; defaults to `guidetome:datapack/<namespace>/<file_path>`. Leave omitted (or keep under `guidetome:datapack/...`) so `/reload` cleanly removes deleted files; a third-party `"system"` namespace stays registered until restart |
 
 ### Minimal example (`data/mypack/guidetome/books/occultism_dictionary.json`)
 
@@ -39,7 +39,7 @@ Each file registers a priority-`100` `ItemBasedAdapter` on the server and **sync
 {
   "item": "farmersdelight:cookbook",
   "name": "Chef's Cookbook",
-  "system": "mypack:farmers_cookbook"
+  "system": "guidetome:datapack/mypack/farmers_cookbook"
 }
 ```
 
@@ -49,7 +49,7 @@ Each file registers a priority-`100` `ItemBasedAdapter` on the server and **sync
 
 Two append-friendly item tags (`"replace": false`) control override behavior:
 
-- **`#guidetome:guide_books`** (`data/guidetome/tags/items/guide_books.json`) — Positive opt-in (priority `50`). Forces absorption for legitimate guides skipped by the heuristic catch-all (for example, a guide whose registry path contains `rune` or lacks a book keyword). **Cannot** override structural functional-item safety (`FunctionalItemDetector`), global exclusions, or `#guidetome:absorb_blocklist`.
+- **`#guidetome:guide_books`** (`data/guidetome/tags/items/guide_books.json`) — Positive opt-in (priority `50`). Forces absorption for legitimate guides skipped by the heuristic catch-all (for example, a guide whose registry path contains `rune` or lacks a book keyword). Skips `BlockItem`s, and **cannot** override structural functional-item safety (`FunctionalItemDetector`), global exclusions, or `#guidetome:absorb_blocklist`.
 - **`#guidetome:absorb_blocklist`** (`data/guidetome/tags/items/absorb_blocklist.json`) — Hard opt-out evaluated before all adapters (Patchouli, datapacks, config, `#guidetome:guide_books`, heuristic, and deliberate crafting).
 
 ### Example: allow a mis-named guide book
@@ -166,7 +166,7 @@ Before shipping a modpack, verify exactly what Guide Tome will and will not abso
 
 ### Upgrading existing worlds
 
-- **From `0.9.x` / `1.0.x` → `1.0.3`:** Fully compatible — network protocol remains `6`, public API remains `4`, and saves/datapacks require no migration.
+- **From `0.9.x` / `1.0.x` → `1.0.4`:** Fully compatible — network protocol remains `6`, public API remains `4`, and saves/datapacks require no migration.
 - **Upgrading from pre-`1.0.1` worlds:** If players absorbed functional books (such as Iron's Spells scrolls or newly excluded tomes) before `1.0.1`'s structural safety layer was added, run `/guidetome recover <target>` and `/guidetome recover confirm <target>` to hand those retained items back as physical, extraction-marked stacks.
 - **Upgrading from pre-`1.0.2` configs:** If an old `guidetome-common.toml` still sets `absorbWholeStack = true`, Guide Tome ignores it and safely conserves extra copies.
 - **Upgrading from pre-`0.6.0` configs:** `showUnlockToast` moved to `config/guidetome-client.toml`. If an old common config had `showUnlockToast = false`, toasts remain off until both files are `true`.

@@ -55,7 +55,7 @@ Hands `<target>` one Guide Tome via the standard delivery order: Curios `guide_t
 ```
 
 - `<system>` and `<book>` are resource locations (for example, `guidetome:patchouli` and `botania:lexicon`).
-- `unlock` adds the key immediately (bypassing pause state and exclusion checks, with no retained stack) and syncs the client.
+- `unlock` adds the key immediately (bypassing pause state and exclusion checks, with no retained stack), fires the client unlock toast (if enabled), and syncs the client. Because no retained stack is stored, opening or extracting relies on the adapter's icon/item fallback.
 - `lock` deletes the entry and clears any favorite flag for it.
 
 ### `unmark`
@@ -80,7 +80,7 @@ When an update or pack change adds new global exclusions or structural protectio
 ```
 
 - **Dry run (`recover`):** Lists up to 30 entries matching current exclusion rules and shows each exclusion reason.
-- **Execute (`recover confirm`):** For every excluded entry that has a retained `ItemStack`, delivers 1 copy carrying `guidetome:extracted` to `<target>`'s inventory (or feet) and removes the library entry **only after delivery succeeds**.
+- **Execute (`recover confirm`):** For **every** excluded entry (`FUNCTIONAL_ITEM`, `GLOBAL_ITEM`, `GLOBAL_NAMESPACE`, or `BLOCKLIST_TAG`) that has a retained `ItemStack`, delivers 1 copy carrying `guidetome:extracted` to `<target>`'s inventory (or feet) and removes the library entry **only after delivery succeeds**.
 - Entries whose delivery failed stay in the library so you can free inventory space and retry. Legacy key-only entries with no retained stack cannot be materialized and are reported so you can clean them with `purge`.
 
 ### `purge` (destructive cleanup)
@@ -91,7 +91,7 @@ When an update or pack change adds new global exclusions or structural protectio
 ```
 
 - **Dry run (`purge`):** Lists up to 30 excluded entries and warns that shared retained items (such as `patchouli:guide_book`) can cause a single item exclusion to match multiple entries.
-- **Execute (`purge confirm`):** Permanently removes non-recoverable excluded entries (global item/namespace exclusions, blocklist tag entries, and stackless legacy entries). Recoverable `FUNCTIONAL_ITEM` entries with retained stacks are automatically skipped with a reminder to run `/guidetome recover` instead.
+- **Execute (`purge confirm`):** Permanently removes non-recoverable excluded entries (`GLOBAL_ITEM`, `GLOBAL_NAMESPACE`, `BLOCKLIST_TAG`, and stackless legacy entries). Recoverable `FUNCTIONAL_ITEM` entries with retained stacks are automatically skipped with a reminder to run `/guidetome recover` instead.
 
 ---
 
@@ -102,6 +102,8 @@ When an update or pack change adds new global exclusions or structural protectio
 Lists every registered `GuideSystemAdapter` in evaluation order, showing `systemId`, integer `priority`, and `bulk` entry count (`-1` if the adapter does not support bulk enumeration).
 
 ### `debug identify`
+
+![In-game chat output of /guidetome debug identify on guidetome:guide_tome showing policy exclusion details followed by /guidetome purge](/screenshots/docs/guide-tome/guidetome-admin-purge-identify.webp "Diagnose exact tag, policy, and adapter verdicts with /guidetome debug identify.")
 
 ```text
 /guidetome debug identify [<target>]
@@ -114,10 +116,10 @@ Hold any item in your main hand and run this command to see:
 3. Tag membership (`#guidetome:absorb_blocklist` and `#guidetome:guide_books`)
 4. Global policy decision (`ALLOWED` or `EXCLUDED (<Reason>)`)
 5. Structural `FunctionalItemDetector` verdict (`functional`, `Reason`, and evidence detail)
-6. First claiming adapter and its priority (plus any advisory functional path marker substring)
-7. For Patchouli books: form (`generic` or `custom`), open strategy (`PATCHOULI_DIRECT` or `NATIVE_ITEM_USE`), and resolved opener item ID
+6. First claiming adapter and its priority (plus any advisory functional path marker substring — printed when an adapter matches)
+7. For Patchouli matches: form (`generic` or `custom`), open strategy (`PATCHOULI_DIRECT` or `NATIVE_ITEM_USE`), and resolved opener item ID
 8. For heuristic matches: which keyword matched
-9. Final verdict (`would absorb via ...` or `would NOT absorb (...)`)
+9. Final verdict (`would absorb via ...` or `would NOT absorb (...)`, noting when a matching adapter is overridden by a global exclusion)
 
 ### `debug scan`
 
@@ -128,10 +130,10 @@ Hold any item in your main hand and run this command to see:
 
 Sweeps every item in `ForgeRegistries.ITEMS` (evaluating `item.getDefaultInstance()` through the real absorption pipeline):
 
-- Without arguments: prints total items scanned, total absorbable, total gate-protected, and per-adapter counts in chat, then writes the complete grouped report to **`guidetome-scan.txt`** in your Minecraft server/instance directory. The file separates:
+- Without arguments: prints total items scanned, total absorbable, total hard-excluded (`GLOBAL_ITEM`, `GLOBAL_NAMESPACE`, `BLOCKLIST_TAG`), and per-adapter counts in chat, then writes the complete grouped report to **`guidetome-scan.txt`** in your Minecraft server/instance directory. The file separates:
   1. Items that would be absorbed (grouped by mod namespace, showing claiming adapter)
   2. Items claimed by an adapter but blocked by a hard exclusion (`GLOBAL_ITEM`, `GLOBAL_NAMESPACE`, `BLOCKLIST_TAG`)
-  3. Items blocked by un-overridable structural functional-item safety (`APOTHEOSIS_TOME`, `IRON_SCROLL`, `IRON_SPELLBOOK`, `IRON_SPELL_CONTAINER`, `DAMAGEABLE`, `ENCHANTED`, `KNOWN_CONSUMABLE`)
+  3. Items claimed by an adapter but blocked by un-overridable structural functional-item safety (`APOTHEOSIS_TOME`, `IRON_SCROLL`, `IRON_SPELLBOOK`, `IRON_SPELL_CONTAINER`, `DAMAGEABLE`, `ENCHANTED`, `KNOWN_CONSUMABLE`)
   4. Items whose path matched a documentation keyword but were rejected by the heuristic
   5. Unrecognized item count
-- With `<namespace>`: prints up to 60 absorbable items belonging to that mod ID directly in chat.
+- With `<namespace>`: prints up to 60 absorbable items belonging to that mod ID directly in chat (does not write `guidetome-scan.txt`).

@@ -42,7 +42,11 @@ public final class GuideTomeConfig {
                     "goety:grimoire_of_grounding",
                     "goety:grimoire_of_grudges",
                     // Functional entity-interaction tool (must stay in MAIN_HAND to inspect/teach NPCs).
-                    "magicnpcs:school_tome"));
+                    "magicnpcs:school_tome",
+                    // RPG Lore collected lore books & Lore Codex — separate lore collection system,
+                    // kept distinct from guidebooks so collected lore is never conflated with guides.
+                    "rpg_lore:lore_book",
+                    "rpg_lore:lore_codex"));
         FunctionalItemDetector.knownApotheosisTomeIds().stream()
                 .map(Object::toString)
                 .sorted()
@@ -59,11 +63,21 @@ public final class GuideTomeConfig {
      * merged: removing a keyword narrows what the catch-all claims, which is a user's call to make.
      */
     public static final List<String> DEFAULT_BOOK_BLOCKLIST_MODS =
-            List.of("irons_spellbooks", "ars_nouveau", "scriptor");
+            List.of("irons_spellbooks", "ars_nouveau", "scriptor", "rpg_lore", "occultism");
     public static final List<String> DEFAULT_BOOK_BLOCKLIST =
             List.of("minecraft:book", "minecraft:writable_book", "minecraft:written_book",
                     "minecraft:enchanted_book", "minecraft:knowledge_book",
-                    "magicnpcs:school_tome");
+                    "magicnpcs:school_tome",
+                    // NBT-keyed guidebook templates: real books carrying patchouli:book or
+                    // modonomicon:book_id are claimed at priority 100 by their dedicated adapters;
+                    // blank untagged template items cannot open any book.
+                    "patchouli:guide_book",
+                    "modonomicon:modonomicon",
+                    "modonomicon:modonomicon_blue",
+                    "modonomicon:modonomicon_green",
+                    "modonomicon:modonomicon_purple",
+                    "modonomicon:modonomicon_red",
+                    "modonomicon:leaflet");
     public static final List<String> DEFAULT_BOOK_KEYWORDS =
             List.of("book", "manual", "guide", "guidebook", "lexicon", "tome",
                     "dictionary", "codex", "almanac", "journal", "encyclopedia",

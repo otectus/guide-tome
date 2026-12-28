@@ -65,10 +65,10 @@ The heuristic catch-all skips items whose registry path contains functional keyw
 
 Extracted and copied books carry a persistent marker that exempts them from automatic re-absorption. To return an extracted book to the tome:
 
-- **Craft it with the Guide Tome** in any crafting grid (2x2 inventory or 3x3 table), or
-- **Sneak-use the Guide Tome** held in the main hand with the extracted book in the offhand.
+- **Craft it with the Guide Tome** in any crafting grid (2x2 inventory or 3x3 table) — works for both modded guide books and extracted/copied vanilla books, or
+- **Sneak-use the Guide Tome** held in the main hand with an extracted/copied modded guide book in the offhand (extracted vanilla books must be filed back via the crafting grid).
 
-The sneak gesture consumes the book only when it was actually stored. If the book is already in the tome, the gesture tells you so and leaves the item. Functional items and unrecognized items are refused with an explanation message.
+The sneak gesture consumes the book only when it was actually stored. If the book is already in the tome, the gesture tells you so and leaves the item. Functional items, vanilla books, and unrecognized items are refused with an explanation message.
 
 Extracted copies show a tooltip explaining the marker and both recovery paths.
 
@@ -79,13 +79,13 @@ Extracted copies show a tooltip explaining the marker and both recovery paths.
 ### For players
 
 1. Install [Minecraft Forge 47.3.0+](https://files.minecraftforge.net/) for Minecraft 1.20.1.
-2. Download the latest `guidetome-<version>.jar` from the [Releases page](https://github.com/otectus/guide-tome/releases) or [CurseForge](https://www.curseforge.com/minecraft/mc-mods/guide-tome).
+2. Download the latest `guidetome-forge-1.20.1-<version>.jar` from the [Releases page](https://github.com/otectus/guide-tome/releases) or [CurseForge](https://www.curseforge.com/minecraft/mc-mods/guide-tome).
 3. Drop the jar into your `mods/` folder.
 4. Launch Minecraft. The tome will appear in your inventory the first time you join a world.
 
 **On a server, install the same version on both sides.** Guide Tome negotiates a network protocol
-version at login, and a mismatch is refused rather than silently tolerated. 1.0.4 uses protocol `6`,
-unchanged since 0.9.0; 0.6.0-0.8.x used `5`, so a 1.0.4 client cannot join a 0.8.x server or vice versa.
+version at login, and a mismatch is refused rather than silently tolerated. `1.0.4` uses protocol `6`,
+unchanged since `0.9.0`; `0.6.0`–`0.8.x` used `5`, so a `1.0.4` client cannot join a `0.8.x` server or vice versa. `1.0.4` also enforces dedicated-server classload isolation so no client-only classes are referenced outside the client package.
 
 ### For modpack authors
 
@@ -119,17 +119,33 @@ Guide Tome works out of the box with no configuration, but you can customise its
     # documentation keyword. Disable to absorb only explicitly-supported books.
     absorbUnknownBooks = true
 
+    # Case-insensitive substrings matched against registry paths by the catch-all.
+    # Not merged with defaults on reload, so removing a keyword narrows the catch-all.
+    bookKeywords = ["book", "manual", "guide", "guidebook", "lexicon", "tome",
+        "dictionary", "codex", "almanac", "journal", "encyclopedia",
+        "compendium", "handbook", "grimoire", "primer"]
+
     # Mod IDs the catch-all never touches, for mods whose "book"/"tome" items are
-    # functional gear rather than documentation.
-    bookBlocklistMods = ["irons_spellbooks", "ars_nouveau", "scriptor"]
+    # functional gear rather than documentation (built-in defaults are always unioned).
+    bookBlocklistMods = ["irons_spellbooks", "ars_nouveau", "scriptor", "rpg_lore", "occultism"]
 
-    # Individual item IDs the catch-all never absorbs (vanilla books are blocked already).
-    bookBlocklist = []
+    # Individual item IDs the catch-all never absorbs (defaults include the 5 vanilla
+    # books, magicnpcs:school_tome, and blank Patchouli/Modonomicon templates, and are
+    # always unioned on load).
+    bookBlocklist = [
+        "minecraft:book", "minecraft:writable_book", "minecraft:written_book",
+        "minecraft:enchanted_book", "minecraft:knowledge_book",
+        "magicnpcs:school_tome",
+        "patchouli:guide_book",
+        "modonomicon:modonomicon", "modonomicon:modonomicon_blue",
+        "modonomicon:modonomicon_green", "modonomicon:modonomicon_purple",
+        "modonomicon:modonomicon_red", "modonomicon:leaflet",
+    ]
 
-    # Extra global exclusions. Built-in audited safety entries remain active even
-    # when an older common config does not contain them.
+    # Global hard exclusions (defaults ship 41 built-in safety items and 3 namespaces
+    # — scriptor, goetyawaken, wrd — which remain active even if omitted from older configs).
     absorbExclusionItems = []      # Extra item IDs no adapter may absorb
-    absorbExclusionMods = []       # Extra namespaces no adapter may absorb
+    absorbExclusionMods = ["scriptor", "goetyawaken", "wrd"]
 
 [ui]
     showUnlockToast = true         # DEPRECATED — moved to guidetome-client.toml (see below)
@@ -186,7 +202,7 @@ absorbed under an older configuration are not revoked — use `/guidetome purge`
 1. Join a world. A **Guide Tome** appears in your inventory.
 2. Pick up, craft, or receive any supported guide book. It is absorbed near-instantly.
 3. To add a book on purpose -- a vanilla written or enchanted book, or one you extracted earlier -- put it in a crafting grid alongside the tome and take the tome back out.
-4. Right-click the Guide Tome (or press the bound key) to open your library.
+4. Right-click the Guide Tome (or press `R`, the default **Open Guide Tome** keybind — works from your inventory, hands, or Curios slot) to open your library.
 5. Type in the search box to filter, **left-click** an entry to launch its native book UI, **right-click** to favorite it, click **Copy** to print a spare, or click **Extract** to return one physical copy.
 6. Scroll through the list. Click **Absorb: On / Off** to pause absorption, then press Escape or click **Done** to close.
 
@@ -206,7 +222,7 @@ Out of the box:
 - **Iron's Spells 'n Spellbooks** — scrolls, spellbooks and spell containers are structurally protected from absorption and never stored, even if misconfigured
 - A **keyword catch-all** that absorbs guide books from mods with no explicit support (configurable; see `absorbUnknownBooks`). It skips block items, vanilla books, blocklisted namespaces, stateful NBT stacks, and names associated with spells, skills, leveling/XP, summoning, abilities, or upgrades, so functional "tome"/"book" gear is left alone.
 
-Permanent hard exclusions (at the structural level, before any adapter runs) protect damageable items, enchanted items, edible items, and a curated list covering functional books from Midnight Apocalypse, Runic Skills, Legendary Additions, Alex's Caves, and many others. These built-in protections remain active when upgrading with an older common config.
+Permanent hard exclusions (at the structural level, before any adapter runs) protect damageable items, enchanted items, edible items, Apotheosis enchanting/scrapping/extraction tomes, Iron's Spells scrolls/spellbooks (`SpellBook` & `ISpellbook`)/spell containers, and a curated built-in list of 41 items and 3 namespaces covering functional books from Apotheosis, Epic Fight, Runic Skills, Magic NPCs (`magicnpcs:school_tome`), RPG Lore (`rpg_lore:lore_book`, `rpg_lore:lore_codex`), Legendary Additions, Alex's Caves, Goety, Scriptor, and more. These built-in protections remain active when upgrading with an older common config.
 
 Additional books can be enabled via `extraBookItemIds` in the config or a datapack (`data/<namespace>/guidetome/books/*.json`). For mod authors building new integrations, see [Integration API](#integration-api) below.
 
@@ -273,8 +289,8 @@ console**. Omit it to act on yourself. All output is localized.
 - `list [<page>]` / `list <target> [<page>]` — list unlocked books, 20 per page, favorites marked. A bare number is read as a page and a name as a player; a player whose name is only digits is reachable with a selector such as `@a[name="5"]`.
 - `give [<target>]` — grant a Guide Tome.
 - `unlock <system> <book> [<target>]` / `lock <system> <book> [<target>]` — add or remove a book entry.
-- `purge [<target>]` — list library entries that the *current* global exclusion lists would no longer absorb (matched by book id and by retained stack). `purge confirm [<target>]` removes exactly the entries that were listed. Entries with no retained stack (legacy key-only entries) cannot be recovered and remain a purge matter. This is the destructive path; for items that can be returned, use `recover` instead.
-- `recover [<target>]` — list library entries that the current exclusion rules no longer permit, typically functional books absorbed before 1.0.1's structural safety. `recover confirm [<target>]` returns each as a physical item (marked as extracted, so it will not be re-absorbed) and removes the entry only after delivery succeeds. This is the non-destructive answer when a good item was absorbed under older rules.
+- `purge [<target>]` — list library entries that the *current* global exclusion lists would no longer absorb (matched by book id and by retained stack). `purge confirm [<target>]` permanently removes non-recoverable excluded entries (`GLOBAL_ITEM`, `GLOBAL_NAMESPACE`, `BLOCKLIST_TAG`, and stackless legacy entries) while automatically skipping recoverable `FUNCTIONAL_ITEM` entries and suggesting `recover`.
+- `recover [<target>]` — list library entries that the current exclusion rules no longer permit, typically functional books absorbed before 1.0.1's structural safety. `recover confirm [<target>]` returns every excluded entry that has a retained item stack as a physical item (marked as extracted, so it will not be re-absorbed) and removes the entry only after delivery succeeds. This is the non-destructive answer when a good item was absorbed under older rules.
 - `unmark [<target>]` — clear the extraction exemption from the held book so it can be absorbed again. The only thing that clears the marker; use it to undo a mistaken extraction.
 - `debug dump` — list every registered adapter with its priority.
 - `debug identify [<target>]` — explain how the held item would be classified: its id, extraction marker state, `absorb_blocklist` and `#guidetome:guide_books` membership, the functional-item verdict and reason, the first adapter that would match (and, for the catch-all, which keyword matched), and a final absorb/no-absorb verdict. For Patchouli books, also reports the book form (generic/custom), the open strategy and the resolved opener item. The fastest way to diagnose why a book is or isn't being absorbed.

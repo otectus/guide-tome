@@ -92,6 +92,48 @@ class GuideTomeDataTest {
     }
 
     @Test
+    void unavailableModItemStackIsPreservedLosslesslyAcrossSaveReload() {
+        BookKey missingModKey = patchouli("absentmod", "codex");
+        CompoundTag rawStack = new CompoundTag();
+        rawStack.putString("id", "absentmod:codex_item");
+        rawStack.putByte("Count", (byte) 1);
+        CompoundTag itemTag = new CompoundTag();
+        itemTag.putString("absentmod:chapter", "arcana");
+        rawStack.put("tag", itemTag);
+
+        CompoundTag entry = missingModKey.toNbt();
+        entry.put("stack", rawStack);
+        ListTag list = new ListTag();
+        list.add(entry);
+        CompoundTag saved = new CompoundTag();
+        saved.put("books", list);
+
+        GuideTomeData loaded = new GuideTomeData();
+        loaded.deserializeNBT(saved);
+
+        assertTrue(loaded.hasBook(missingModKey), "entry key must survive while mod is absent");
+        assertTrue(loaded.getBookStack(missingModKey).isEmpty(), "absent item cannot instantiate");
+        assertTrue(loaded.hasUnparsedStack(missingModKey), "raw stack NBT must be preserved");
+
+        // Re-saving while absent must NOT destroy the raw stack payload.
+        CompoundTag resaved = loaded.serializeNBT();
+        ListTag resavedBooks = resaved.getList("books", net.minecraft.nbt.Tag.TAG_COMPOUND);
+        assertEquals(1, resavedBooks.size());
+        CompoundTag preserved = resavedBooks.getCompound(0).getCompound("stack");
+        assertEquals("absentmod:codex_item", preserved.getString("id"));
+        assertEquals("arcana", preserved.getCompound("tag").getString("absentmod:chapter"));
+
+        // Death/clone copyFrom must also retain the unparsed payload.
+        GuideTomeData cloned = new GuideTomeData();
+        cloned.copyFrom(loaded);
+        assertTrue(cloned.hasUnparsedStack(missingModKey));
+
+        // Locking removes the preserved payload as well.
+        assertTrue(cloned.lockBook(missingModKey));
+        assertFalse(cloned.hasUnparsedStack(missingModKey));
+    }
+
+    @Test
     void reacquiringLegacyEntryBackfillsMissingStack() {
         GuideTomeData data = new GuideTomeData();
         BookKey key = patchouli("example", "legacy_guide");

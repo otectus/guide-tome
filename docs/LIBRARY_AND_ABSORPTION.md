@@ -29,6 +29,9 @@ Opening the Guide Tome displays a centered 300×214 panel with:
 ![Guide Tome library modal listing unlocked vanilla manuals with Copy, Extract, Search, and Absorb toggles](/screenshots/docs/guide-tome/guide-tome-library-screen.webp "Search, copy, or re-extract any absorbed manual directly inside the unified Guide Tome UI.")
 
 - **Search bar:** Focused automatically on open. Filters entries case-insensitively by display name and preserves your search query and scroll position if you resize the game window.
+
+![Guide Tome library screen filtered by typing enchant in the search bar, showing Enchanted Book with Copy and Extract buttons](/screenshots/docs/guide-tome/guidetome-search-filtered-screen.webp "Filter large collections live by typing in the search bar.")
+
 - **Book list (6 visible rows at a time):**
   - Shows each book's real item icon (including enchantment glint for retained enchanted books) and its actual title (including custom written-book titles).
   - **Favorites** are sorted alphabetically at the top with a filled star; remaining books follow alphabetically. Hovering any row reveals a faint star outline as a reminder that right-click toggles favorite status.
@@ -36,8 +39,9 @@ Opening the Guide Tome displays a centered 300×214 panel with:
   - **Right-click a row** to favorite or unpin the book.
   - **Copy icon** (left icon on each row): Prints a spare physical copy while keeping the entry in your library. Keeps the screen open so you can click multiple times when stocking a library.
   - **Extract icon** (right icon on each row): Returns the retained physical book and removes the entry from your library, closing the screen immediately to avoid stale clicks.
+  - *(Note: Copy and Extract icons stay visible even if disabled in the server's common config; clicking a disabled button displays a server chat message.)*
 - **Unlocked counter:** Displays `%s book(s) unlocked` above the bottom button row.
-- **Absorb: On / Off button:** Toggles per-player automatic absorption on or off. Persists across death, dimension changes, and relogging.
+- **Absorb: On / Off button:** Toggles per-player automatic absorption on or off (confirmed in chat and rate-limited to `10/sec`). Persists across death, dimension changes, and relogging.
 - **Done button (or `Esc`):** Closes the screen without pausing singleplayer.
 
 ---
@@ -51,8 +55,8 @@ Guide Tome captures documentation through multiple server-side channels so books
 | **Ground pickup** | Picking up an item entity (`absorbOnPickup = true`) | Yes |
 | **Crafting & smelting** | End of the server tick after crafting or smelting (`absorbOnCraft = true`), inspecting your inventory, offhand, and carried cursor | Yes |
 | **Container close** | Closing any chest, reward screen, or other container | Yes |
-| **Login sweep** | One tick after logging into a world | Yes |
-| **Periodic safety sweep** | Every `sweepIntervalTicks` (default `20` ticks / 1 second), staggered across players | Yes |
+| **Login sweep** | Deferred via server task immediately after logging into a world so capabilities attach first | Yes |
+| **Periodic safety sweep** | Every `sweepIntervalTicks` (default `20` ticks / 1 second), staggered across players; checks main inventory, offhand, and carried cursor | Yes |
 
 ### Deduplication and stack conservation
 
@@ -77,7 +81,7 @@ You can deliberately file books into the tome using either your **2×2 inventory
 
 ### Rules and accepted items
 
-- **Grid contents:** Exactly **1 Guide Tome** plus **1 or more valid books**, in any slot arrangement.
+- **Grid contents:** Exactly **1 Guide Tome** plus **1 or more valid books**, in any slot arrangement. The output copies your input Guide Tome, so any custom anvil name or mod NBT on the tome is preserved.
 - **No accidental consumption:** If *any* non-empty slot holds an unrecognized or hard-excluded item, the recipe produces no output at all.
 - **Safe duplicates:** Previewing the craft never alters your library. On craft completion, only books newly added (`ADDED`) are consumed; duplicates or books that fail to store remain in their crafting grid slot.
 - **Works while absorption is paused:** Deliberate crafting ignores the **Absorb: Off** toggle.
@@ -117,7 +121,7 @@ Because the marker lives in item NBT, automatic absorption ignores extracted boo
 
 Clicking **Copy** (requires `allowBookCopying = true`, default `true`):
 
-1. Charges `bookCopyCost` plain, untagged `minecraft:book` items from your main inventory (default `1`; `0` in Creative mode, or if `bookCopyCost = 0`). Renamed or NBT-tagged books are never spent as payment.
+1. Charges `bookCopyCost` plain, untagged `minecraft:book` items from your **main inventory** (not offhand; default `1`, or `0` in Creative mode / when `bookCopyCost = 0`). Renamed or NBT-tagged books are never spent as payment.
 2. Delivers 1 physical copy carrying the same `guidetome:extracted` marker (so it stays physical in lecterns, item frames, or chests) while **keeping** the entry in your library.
 3. Rate-limited server-side to 10 copy requests per second.
 
@@ -127,7 +131,7 @@ Clicking **Copy** (requires `allowBookCopying = true`, default `true`):
 
 When you want to return an extracted or copied book to your library, you have two survival options (both preserve all safety checks, so globally excluded or functional items remain refused):
 
-1. **Craft it with the Guide Tome** in any 2×2 or 3×3 crafting grid.
-2. **Sneak + Right-click** while holding the **Guide Tome in your main hand** and the **extracted book in your offhand**. The action bar confirms whether the book was reabsorbed, was already in the library (leaving the item untouched), or was rejected.
+1. **Craft it with the Guide Tome** in any 2×2 or 3×3 crafting grid — works for **all** valid books, including both modded guide books and extracted/copied **vanilla** books (`book`, `writable_book`, `written_book`, `enchanted_book`, `knowledge_book`, when `craftingAcceptsVanillaBooks = true`).
+2. **Sneak + Right-click** while holding the **Guide Tome in your main hand** and an extracted/copied **modded guide book** in your **offhand**. The action bar confirms whether the book was reabsorbed, was already in the library (leaving the item untouched), or was rejected. *(Because vanilla books are intentionally excluded from the adapter chain, sneak-using an extracted/copied vanilla book is refused — refile vanilla books via the crafting grid instead. If the offhand item does not carry the `guidetome:extracted` marker, Sneak + Right-click simply opens the Guide Tome screen normally.)*
 
 In normal play, nothing removes the `guidetome:extracted` tag in place. Only an operator running `/guidetome unmark [<target>]` clears the marker from a held book without consuming it.

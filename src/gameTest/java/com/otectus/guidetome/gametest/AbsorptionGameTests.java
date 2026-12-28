@@ -245,6 +245,42 @@ public final class AbsorptionGameTests {
     }
 
     @GameTest(template = "absorption_empty")
+    public static void explicitRecipePreservesStackWhenPolicyTightensMidCraft(GameTestHelper h) {
+        for (int count : new int[]{1, 8}) {
+            try (Fixture f = new Fixture(h)) {
+                f.fillInventory();
+                AbstractContainerMenu menu = f.crafting(true);
+                menu.getSlot(1).set(new ItemStack(ModItems.GUIDE_TOME.get()));
+                ItemStack source = paperWithData(count);
+                AbsorptionPolicy.markExtracted(source);
+                ItemStack expected = source.copy();
+                menu.getSlot(2).set(source);
+                h.assertTrue(menu.getSlot(0).hasItem(), "explicit recipe preview missing");
+
+                // Tighten global exclusions between preview and take: must consume input tome once
+                // and leave the exact book stack intact with zero duplication and zero drops.
+                AbsorptionPolicy.rebuild(List.of("minecraft:paper"), List.of());
+                CancelDrops cancel = new CancelDrops();
+                MinecraftForge.EVENT_BUS.register(cancel);
+                try {
+                    menu.clicked(0, 0, ClickType.PICKUP, f.player);
+                } finally {
+                    MinecraftForge.EVENT_BUS.unregister(cancel);
+                    AbsorptionPolicy.rebuild(GuideTomeConfig.DEFAULT_ABSORB_EXCLUSION_ITEMS,
+                            GuideTomeConfig.DEFAULT_ABSORB_EXCLUSION_MODS);
+                }
+                h.assertTrue(menu.getCarried().is(ModItems.GUIDE_TOME.get()), "tome result missing");
+                h.assertTrue(menu.getSlot(1).getItem().isEmpty(), "input tome duplicated on mid-craft reload");
+                h.assertTrue(ItemStack.matches(menu.getSlot(2).getItem(), expected),
+                        "mid-craft reload lost or duplicated book count/NBT");
+                h.assertTrue(cancel.attempts == 0, "mid-craft reload attempted fallible world delivery");
+                h.assertTrue(f.retainedCount() == 0, "mid-craft excluded book mutated library");
+            }
+        }
+        h.succeed();
+    }
+
+    @GameTest(template = "absorption_empty")
     public static void explicitPreviewIsPureAndActualTakeStoresOne(GameTestHelper h) {
         try (Fixture f = new Fixture(h)) {
             AbstractContainerMenu menu = f.crafting(false);

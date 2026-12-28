@@ -17,6 +17,7 @@ import net.minecraft.world.level.Level;
 import net.minecraftforge.common.ForgeHooks;
 
 import java.util.Optional;
+import java.util.UUID;
 
 /**
  * Guide Tome plus one or more books in any crafting grid yields the Guide Tome, with the books
@@ -38,8 +39,37 @@ import java.util.Optional;
  */
 public class TomeAbsorbRecipe extends CustomRecipe {
 
+    private record PendingTake(UUID playerId, int serverTick) {}
+
+    /**
+     * Tracks an in-flight {@code ResultSlot#onTake} for a {@link com.otectus.guidetome.item.GuideTomeItem}
+     * output on the server thread. If a config/datapack reload narrows {@link com.otectus.guidetome.impl.AbsorptionPolicy}
+     * between preview and take, vanilla's {@code RecipeManager#getRemainingItemsFor} fallback would
+     * otherwise return the live input stacks (duplicating both the Guide Tome and stacked books).
+     * Matching the in-flight take routes into {@link #getRemainingItems}, which consumes the input
+     * tome and preserves exactly one copy per unstored book ingredient.
+     */
+    private static final ThreadLocal<PendingTake> PENDING_TAKE = new ThreadLocal<>();
+
     public TomeAbsorbRecipe(ResourceLocation id, CraftingBookCategory category) {
         super(id, category);
+    }
+
+    /** Called synchronously from {@code ItemCraftedEvent} immediately before {@code getRemainingItemsFor}. */
+    public static void noteTomeCraftTake(ServerPlayer player) {
+        if (player == null || player.server == null) return;
+        PENDING_TAKE.set(new PendingTake(player.getUUID(), player.server.getTickCount()));
+    }
+
+    private static boolean isInFlightTomeTake(CraftingContainer container) {
+        if (!(ForgeHooks.getCraftingPlayer() instanceof ServerPlayer player) || player.server == null) {
+            return false;
+        }
+        PendingTake pending = PENDING_TAKE.get();
+        return pending != null
+                && pending.playerId().equals(player.getUUID())
+                && pending.serverTick() == player.server.getTickCount()
+                && TomeCraftingMatcher.hasAbsorbShape(container);
     }
 
     @Override
@@ -51,7 +81,10 @@ public class TomeAbsorbRecipe extends CustomRecipe {
         if (level != null && level.isClientSide) {
             return TomeCraftingMatcher.hasAbsorbShape(container);
         }
-        return TomeCraftingMatcher.scan(container).isPresent();
+        if (TomeCraftingMatcher.scan(container).isPresent()) {
+            return true;
+        }
+        return isInFlightTomeTake(container);
     }
 
     @Override
@@ -73,6 +106,7 @@ public class TomeAbsorbRecipe extends CustomRecipe {
      */
     @Override
     public NonNullList<ItemStack> getRemainingItems(CraftingContainer container) {
+        PENDING_TAKE.remove();
         NonNullList<ItemStack> remaining =
                 NonNullList.withSize(container.getContainerSize(), ItemStack.EMPTY);
         int tomeSlot = TomeCraftingMatcher.tomeSlot(container);

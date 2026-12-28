@@ -2,18 +2,38 @@
 
 All notable changes to Guide Tome are documented here. Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this project uses [Semantic Versioning](https://semver.org/).
 
-## [1.0.4] - 2026-12-23
+## [1.0.4] - 2026-12-26
 
-**Compatibility.** Network protocol stays `6`, public API stays `4`, and saves/datapacks/configs are unchanged.
+Cross-platform **1.0.4** release unifying **Minecraft 1.20.1 Forge** (`guidetome-forge-1.20.1-1.0.4.jar`) and the initial **Minecraft 1.21.1 NeoForge** release (`guidetome-neoforge-1.21.1-1.0.4.jar`) at full functional, visual, and safety parity.
+
+**Compatibility (Forge 1.20.1).** Network protocol stays `6`, public API stays `4`, and existing saves, datapacks, and configs require no migration. Use the same Guide Tome version on client and server.
+
+### Added
+
+- **Minecraft 1.21.1 NeoForge variant:** Guide Tome now ships a full native NeoForge 1.21.1 port (`neoforge-1.21.1` branch, Java 21, NeoForge `21.1.150+`) with feature, visual, and safety parity plus native Data Components, Data Attachments, `CustomPacketPayload` networking, singular 1.21.1 datapack paths, in-game `ConfigurationScreen`, and component-aware **GuideME** and **Modonomicon** adapters.
+- **NBT-aware Modonomicon integration (`guidetome:modonomicon`):** Replaces the old Modonomicon item-name scan with an NBT-aware adapter keyed on `"modonomicon:book_id"` (including default-instance fallback and `occultism:dictionary_of_spirits`), giving every Modonomicon book its own distinct entry instead of collapsing onto a shared item ID.
 
 ### Fixed
 
-- **Dedicated-server classload isolation in `UseSimulator`:** Replaced `Minecraft.getInstance().player != player` in `UseSimulator#simulateClientUse` with common `Player#isLocalPlayer()` and removed the `net.minecraft.client.Minecraft` import. Because server-side paths (`simulateServerUse`, `isVirtual`) live on `UseSimulator`, loading the class on a dedicated server previously risked resolving client-only `Minecraft` symbols.
-- **Magic NPCs School Tome (`magicnpcs:school_tome`) is hard-protected from absorption:** Added `magicnpcs:school_tome` to both the built-in global `absorbExclusionItems` defaults and the default heuristic `bookBlocklist` (unioned into existing configs on load), so this functional NPC-interaction item stays physical instead of being absorbed by the `tome` keyword.
+- **MCA Reborn written books now open directly from Guide Tome:** MCA's `ExtendedWrittenBookItem#use` sends a server-to-client `OpenGuiRequest(BOOK)` whose client handler checks `MAIN_HAND`, which failed once `UseSimulator` restored the player's hand. `McaBookAdapter` now opens MCA's `ExtendedBookScreen` directly on the client with the retained stack while leaving non-written MCA items (`book_blueprint`, `family_tree`, `civil_registry`) on `UseSimulator`.
+- **Mid-craft config-reload conservation:** Guarded `TomeAbsorbRecipe` with an in-flight craft-take check so tightening absorption policy or reloading configs between recipe matching and `getRemainingItems` cannot fall back to vanilla's live-input refund and duplicate or lose books.
+- **Lossless preservation when optional guidebook mods are removed:** When an optional guidebook mod is temporarily uninstalled and its retained `ItemStack` cannot deserialize on world load, `GuideTomeData` now preserves the raw serialized stack NBT across saves and player clones until the mod is reinstalled instead of silently dropping it.
+- **Dedicated-server classload isolation in `UseSimulator`:** Replaced `Minecraft.getInstance().player != player` in `UseSimulator#simulateClientUse` with common `Player#isLocalPlayer()` and removed the `net.minecraft.client.Minecraft` import.
+- **Expanded built-in safety & coexistence protections** (automatically unioned into existing configs on load):
+  - **Magic NPCs:** Hard-protected `magicnpcs:school_tome` in both `absorbExclusionItems` and `bookBlocklist` so this functional NPC-interaction tool stays physical.
+  - **RPG Lore coexistence:** Hard-excluded `rpg_lore:lore_book` and `rpg_lore:lore_codex` (and added `rpg_lore` to `bookBlocklistMods`) so collected world lore remains in RPG Lore's Lore Codex instead of being conflated with guidebooks.
+  - **Occultism functional spirit books:** Added `occultism` to `bookBlocklistMods` so `book_of_binding_*`, `book_of_calling_*`, and `taboo_book` are never absorbed by the heuristic, while `occultism:dictionary_of_spirits` remains supported via `ModonomiconGuideAdapter`.
+  - **Blank guidebook templates:** Added untagged `patchouli:guide_book` and `modonomicon:*` template items to `bookBlocklist` so blank unconfigured templates do not fall through to the keyword catch-all.
+  - **Iron's Spells 'n Spellbooks:** Extended `IronsSpellbooksDetector` to also check `io.redspace.ironsspellbooks.api.item.ISpellbook` alongside `SpellBook`, `IScroll`, and `ISpellContainer`.
+
+### Changed
+
+- **Standardized artifact naming:** Forge release JARs now build as `guidetome-forge-1.20.1-<version>.jar` alongside `guidetome-neoforge-1.21.1-<version>.jar`.
 
 ### Internal
 
-- **Bytecode isolation regression test (`ServerSideIsolationTest`):** Asserts that all compiled classes outside `com.otectus.guidetome.client` contain zero references to `net/minecraft/client/`.
+- Split client MOD-bus registration (`RegisterKeyMappingsEvent`) into `ClientModEvents` so Forge `KeyBindings` keeps MOD and Forge bus listeners cleanly separated.
+- Added `ServerSideIsolationTest` bytecode check, `ModonomiconGuideAdapterTest`, absent-mod stack round-trip tests in `GuideTomeDataTest`, updated `StaleConfigDefaultsTest`, and a GameTest for mid-craft policy tightening (`explicitRecipePreservesStackWhenPolicyTightensMidCraft`).
 
 ## [1.0.2] - 2026-09-19
 

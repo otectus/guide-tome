@@ -6,13 +6,13 @@ Instead of filling chests with duplicate handbooks or losing a manual in lava, y
 
 ## Requirements
 
-Guide Tome has **no hard mod dependencies** beyond Minecraft Forge. Both client and server must run a matching network protocol version (`6` on Guide Tome `1.0.3`).
+Guide Tome has **no hard mod dependencies** beyond Minecraft Forge. Both client and server must run a matching network protocol version (`6` on Guide Tome `1.0.4`).
 
 | Requirement | Version / Status | Side | Notes |
 |---|---|---|---|
 | **Minecraft** | `1.20.1` (`[1.20.1,1.21)`) | Client & Server | Required |
 | **Minecraft Forge** | `47.3.0+` (`[47,)`) | Client & Server | Required; Java `17` |
-| **Guide Tome** (`guidetome`) | `1.0.3` (Protocol `6`) | Client & Server | Must match on both sides in multiplayer |
+| **Guide Tome** (`guidetome`) | `1.0.4` (Protocol `6`) | Client & Server | Must match on both sides in multiplayer |
 | **Curios API** | `5.9.1+1.20.1+` (`[5.9.1,)`) | Optional (Client & Server) | Adds a dedicated wearable `guide_tome` slot |
 | **Patchouli** | `1.20.1+` | Optional (Client & Server) | Automatically recognized at runtime via reflection |
 
@@ -20,9 +20,9 @@ Guide Tome has **no hard mod dependencies** beyond Minecraft Forge. Both client 
 
 | Action | Default control | Where it works |
 |---|---|---|
-| **Open Guide Tome (item)** | Right-click | While holding the Guide Tome in main hand or offhand |
+| **Open Guide Tome (item)** | Right-click | While holding the Guide Tome in main hand or offhand (unless sneaking with an extracted book in your offhand) |
 | **Open Guide Tome (keybind)** | `R` (`Open Guide Tome`, category `Guide Tome`) | In-game with the Guide Tome anywhere in your main inventory, hands, or equipped in the Curios `guide_tome` slot |
-| **Quick-reabsorb an extracted book** | `Sneak + Right-click` | Hold the Guide Tome in your **main hand** and the extracted/copied book in your **offhand** |
+| **Quick-reabsorb an extracted book** | `Sneak + Right-click` | Hold the Guide Tome in your **main hand** and an extracted/copied **modded** guide book in your **offhand** (extracted vanilla books must be reabsorbed via the crafting grid) |
 | **Open a book in the library** | Left-click row | Launches the original book's native screen |
 | **Favorite / pin a book** | Right-click row | Pins the entry to the top of the library list (with a gold star) |
 | **Copy / Extract a book** | Left-click row icon (`Copy` / `Extract`) | On the right side of each row inside the library UI |
