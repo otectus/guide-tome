@@ -104,7 +104,7 @@
 
   "commands.guidetome.identify.empty_hand": "%s must hold an item in their main hand to identify it.",
   "commands.guidetome.identify.item": "Held item: %s",
-  "commands.guidetome.identify.nbt": "NBT: %s",
+  "commands.guidetome.identify.nbt": "Components: %s",
   "commands.guidetome.identify.marker": "Extracted marker: %s",
   "commands.guidetome.identify.blocklist_tag": "In #guidetome:absorb_blocklist: %s",
   "commands.guidetome.identify.guide_books_tag": "In #guidetome:guide_books: %s",

@@ -21,7 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /** One retained copy is backed by one consumed physical item; duplicates stay physical. */
 class AbsorptionSemanticsTest {
 
-    private static final ResourceLocation HEURISTIC = new ResourceLocation("guidetome", "heuristic");
+    private static final ResourceLocation HEURISTIC = ResourceLocation.fromNamespaceAndPath("guidetome", "heuristic");
 
     @BeforeAll
     static void bootstrap() {
@@ -41,7 +41,7 @@ class AbsorptionSemanticsTest {
     @Test
     void onlyOneCopyIsEverRetainedRegardlessOfSourceStackSize() {
         GuideTomeData data = new GuideTomeData();
-        BookKey key = new BookKey(HEURISTIC, new ResourceLocation("mod", "field_guide"));
+        BookKey key = new BookKey(HEURISTIC, ResourceLocation.fromNamespaceAndPath("mod", "field_guide"));
 
         ItemStack source = new ItemStack(Items.WRITTEN_BOOK, 16);
         assertTrue(data.unlockBook(key, source));
@@ -55,7 +55,7 @@ class AbsorptionSemanticsTest {
     @Test
     void absorbingTheSameBookTwicePreservesTheDuplicate() {
         GuideTomeData data = new GuideTomeData();
-        BookKey key = new BookKey(HEURISTIC, new ResourceLocation("mod", "field_guide"));
+        BookKey key = new BookKey(HEURISTIC, ResourceLocation.fromNamespaceAndPath("mod", "field_guide"));
 
         assertTrue(data.unlockBook(key, new ItemStack(Items.WRITTEN_BOOK)));
         assertFalse(data.unlockBook(key, new ItemStack(Items.WRITTEN_BOOK)),
@@ -76,16 +76,16 @@ class AbsorptionSemanticsTest {
     @Test
     void reacquiringDoesNotOverwriteAnAlreadyRetainedStack() {
         GuideTomeData data = new GuideTomeData();
-        BookKey key = new BookKey(HEURISTIC, new ResourceLocation("mod", "field_guide"));
+        BookKey key = new BookKey(HEURISTIC, ResourceLocation.fromNamespaceAndPath("mod", "field_guide"));
         ItemStack first = new ItemStack(Items.WRITTEN_BOOK);
-        first.getOrCreateTag().putString("variant", "first");
+        TestFixtures.putCustomData(first, tag -> tag.putString("variant", "first"));
         ItemStack second = new ItemStack(Items.WRITTEN_BOOK);
-        second.getOrCreateTag().putString("variant", "second");
+        TestFixtures.putCustomData(second, tag -> tag.putString("variant", "second"));
 
         data.unlockBook(key, first);
         data.unlockBook(key, second);
 
-        assertEquals("first", data.getBookStack(key).getTag().getString("variant"),
+        assertEquals("first", TestFixtures.customData(data.getBookStack(key)).getString("variant"),
                 "the first absorbed variant is kept; a later variant does not replace it");
     }
 
@@ -108,7 +108,7 @@ class AbsorptionSemanticsTest {
     @Test
     void aVirtualSimulationStackIsNeverAbsorbed() {
         ItemStack virtual = new ItemStack(Items.WRITTEN_BOOK);
-        virtual.getOrCreateTag().putBoolean(com.otectus.guidetome.impl.UseSimulator.VIRTUAL_TAG, true);
+        com.otectus.guidetome.impl.UseSimulator.markVirtual(virtual);
 
         AbsorptionPolicy.Decision decision = AbsorptionPolicy.evaluate(virtual);
 

@@ -2,7 +2,7 @@ package com.otectus.guidetome.integration.patchouli;
 
 import com.otectus.guidetome.GuideTome;
 import com.otectus.guidetome.api.GuideTomeAPI;
-import net.minecraftforge.fml.ModList;
+import net.neoforged.fml.ModList;
 
 public final class PatchouliIntegration {
 

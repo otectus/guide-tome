@@ -28,8 +28,6 @@ All command output is localized via translation keys.
 
 ### `list`
 
-![Player holding the green-core Guide Tome while /guidetome list prints unlocked book keys in chat](/screenshots/docs/guide-tome/guidetome-list-command.webp "Audit unlocked adapters and stored book keys via /guidetome list.")
-
 ```text
 /guidetome list [<page>]
 /guidetome list <target> [<page>]
@@ -54,7 +52,7 @@ Hands `<target>` one Guide Tome via the standard delivery order: Curios `guide_t
 /guidetome lock <system> <book> [<target>]
 ```
 
-- `<system>` and `<book>` are resource locations (for example, `guidetome:patchouli` and `botania:lexicon`).
+- `<system>` and `<book>` are resource locations (for example, `guidetome:patchouli` and `botania:lexicon`, or `guidetome:guideme` and `ae2:guide`).
 - `unlock` adds the key immediately (bypassing pause state and exclusion checks, with no retained stack) and syncs the client.
 - `lock` deletes the entry and clears any favorite flag for it.
 
@@ -64,7 +62,7 @@ Hands `<target>` one Guide Tome via the standard delivery order: Curios `guide_t
 /guidetome unmark [<target>]
 ```
 
-Clears the `guidetome:extracted` NBT marker from the stack held in `<target>`'s main hand (and strips an empty NBT compound if nothing else was stored on the stack). This is the **only** way to remove the extraction marker in-place without crafting or sneak-using the item back into the tome.
+Clears the `guidetome:extracted` data component (and any legacy `minecraft:custom_data` `"guidetome:extracted"` key, stripping an otherwise-empty `custom_data` component) from the stack held in `<target>`'s main hand. This is the **only** way to remove the extraction marker in-place without crafting or sneak-using the item back into the tome.
 
 ---
 
@@ -109,7 +107,7 @@ Lists every registered `GuideSystemAdapter` in evaluation order, showing `system
 
 Hold any item in your main hand and run this command to see:
 
-1. Item registry ID and summary of NBT keys
+1. Item registry ID and summary of patched 1.21.1 `DataComponent`s
 2. `guidetome:extracted` marker state (`true`/`false`)
 3. Tag membership (`#guidetome:absorb_blocklist` and `#guidetome:guide_books`)
 4. Global policy decision (`ALLOWED` or `EXCLUDED (<Reason>)`)
@@ -126,7 +124,7 @@ Hold any item in your main hand and run this command to see:
 /guidetome debug scan <namespace>
 ```
 
-Sweeps every item in `ForgeRegistries.ITEMS` (evaluating `item.getDefaultInstance()` through the real absorption pipeline):
+Sweeps every item in `BuiltInRegistries.ITEM` (evaluating `item.getDefaultInstance()` through the real absorption pipeline):
 
 - Without arguments: prints total items scanned, total absorbable, total gate-protected, and per-adapter counts in chat, then writes the complete grouped report to **`guidetome-scan.txt`** in your Minecraft server/instance directory. The file separates:
   1. Items that would be absorbed (grouped by mod namespace, showing claiming adapter)

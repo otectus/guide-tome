@@ -1,107 +1,99 @@
 package com.otectus.guidetome.network;
 
-import com.otectus.guidetome.GuideTome;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraftforge.network.NetworkDirection;
-import net.minecraftforge.network.NetworkRegistry;
-import net.minecraftforge.network.PacketDistributor;
-import net.minecraftforge.network.simple.SimpleChannel;
+import net.neoforged.fml.loading.FMLEnvironment;
+import net.neoforged.neoforge.network.PacketDistributor;
+import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
+import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 
 public final class GuideTomeNetwork {
 
     /**
-     * Bumped 4 -> 5 in 0.6.0 by {@link SyncFavoritePacket}, which added a message id. Both sides
-     * must agree on the id-to-class mapping, so a 0.5.x peer is correctly refused rather than
-     * allowed to connect and misread ids 5 and 6.
-     *
-     * <p>Bumped 5 -> 6 in 0.9.0 by {@link CopyBookPacket}, {@link SetAbsorptionPausedPacket} and
-     * {@link SyncAbsorptionPausedPacket}, which add ids 7, 8 and 9. A 0.8.x peer is refused at
-     * connect rather than allowed in to misread them.
+     * Network protocol version, kept in sync with the Forge 1.20.1 release line ({@code "6"}).
+     * NeoForge enforces exact version negotiation on the payload registrar so mismatched peers are
+     * rejected cleanly at login rather than misinterpreting payloads.
      */
-    private static final String PROTOCOL_VERSION = "6";
-
-    public static final SimpleChannel CHANNEL = NetworkRegistry.ChannelBuilder
-            .named(new ResourceLocation(GuideTome.MOD_ID, "main"))
-            .networkProtocolVersion(() -> PROTOCOL_VERSION)
-            .clientAcceptedVersions(PROTOCOL_VERSION::equals)
-            .serverAcceptedVersions(PROTOCOL_VERSION::equals)
-            .simpleChannel();
-
-    private static int id = 0;
+    public static final String PROTOCOL_VERSION = "6";
 
     private GuideTomeNetwork() {}
 
-    public static void register() {
-        CHANNEL.messageBuilder(SyncDataPacket.class, id++, NetworkDirection.PLAY_TO_CLIENT)
-                .encoder(SyncDataPacket::encode)
-                .decoder(SyncDataPacket::decode)
-                .consumerMainThread(SyncDataPacket::handle)
-                .add();
+    public static void register(final RegisterPayloadHandlersEvent event) {
+        final PayloadRegistrar registrar = event.registrar(PROTOCOL_VERSION);
 
-        CHANNEL.messageBuilder(UnlockBookPacket.class, id++, NetworkDirection.PLAY_TO_CLIENT)
-                .encoder(UnlockBookPacket::encode)
-                .decoder(UnlockBookPacket::decode)
-                .consumerMainThread(UnlockBookPacket::handle)
-                .add();
+        registrar.playToClient(
+                SyncDataPacket.TYPE,
+                SyncDataPacket.STREAM_CODEC,
+                (payload, ctx) -> {
+                    if (FMLEnvironment.dist.isClient()) {
+                        com.otectus.guidetome.client.ClientPayloadHandlers.handleSyncData(payload, ctx);
+                    }
+                });
 
-        CHANNEL.messageBuilder(OpenBookPacket.class, id++, NetworkDirection.PLAY_TO_SERVER)
-                .encoder(OpenBookPacket::encode)
-                .decoder(OpenBookPacket::decode)
-                .consumerMainThread(OpenBookPacket::handle)
-                .add();
+        registrar.playToClient(
+                UnlockBookPacket.TYPE,
+                UnlockBookPacket.STREAM_CODEC,
+                (payload, ctx) -> {
+                    if (FMLEnvironment.dist.isClient()) {
+                        com.otectus.guidetome.client.ClientPayloadHandlers.handleUnlockBook(payload, ctx);
+                    }
+                });
 
-        CHANNEL.messageBuilder(ToggleFavoritePacket.class, id++, NetworkDirection.PLAY_TO_SERVER)
-                .encoder(ToggleFavoritePacket::encode)
-                .decoder(ToggleFavoritePacket::decode)
-                .consumerMainThread(ToggleFavoritePacket::handle)
-                .add();
+        registrar.playToServer(
+                OpenBookPacket.TYPE,
+                OpenBookPacket.STREAM_CODEC,
+                OpenBookPacket::handle);
 
-        CHANNEL.messageBuilder(ExtractBookPacket.class, id++, NetworkDirection.PLAY_TO_SERVER)
-                .encoder(ExtractBookPacket::encode)
-                .decoder(ExtractBookPacket::decode)
-                .consumerMainThread(ExtractBookPacket::handle)
-                .add();
+        registrar.playToServer(
+                ToggleFavoritePacket.TYPE,
+                ToggleFavoritePacket.STREAM_CODEC,
+                ToggleFavoritePacket::handle);
 
-        CHANNEL.messageBuilder(SyncBookDefsPacket.class, id++, NetworkDirection.PLAY_TO_CLIENT)
-                .encoder(SyncBookDefsPacket::encode)
-                .decoder(SyncBookDefsPacket::decode)
-                .consumerMainThread(SyncBookDefsPacket::handle)
-                .add();
+        registrar.playToServer(
+                ExtractBookPacket.TYPE,
+                ExtractBookPacket.STREAM_CODEC,
+                ExtractBookPacket::handle);
 
-        // Appended last so the ids of every pre-existing packet are unchanged; the protocol bump
-        // is what keeps a mismatched peer out.
-        CHANNEL.messageBuilder(SyncFavoritePacket.class, id++, NetworkDirection.PLAY_TO_CLIENT)
-                .encoder(SyncFavoritePacket::encode)
-                .decoder(SyncFavoritePacket::decode)
-                .consumerMainThread(SyncFavoritePacket::handle)
-                .add();
+        registrar.playToClient(
+                SyncBookDefsPacket.TYPE,
+                SyncBookDefsPacket.STREAM_CODEC,
+                SyncBookDefsPacket::handle);
 
-        // 0.9.0 additions, likewise appended rather than inserted.
-        CHANNEL.messageBuilder(CopyBookPacket.class, id++, NetworkDirection.PLAY_TO_SERVER)
-                .encoder(CopyBookPacket::encode)
-                .decoder(CopyBookPacket::decode)
-                .consumerMainThread(CopyBookPacket::handle)
-                .add();
+        registrar.playToClient(
+                SyncFavoritePacket.TYPE,
+                SyncFavoritePacket.STREAM_CODEC,
+                (payload, ctx) -> {
+                    if (FMLEnvironment.dist.isClient()) {
+                        com.otectus.guidetome.client.ClientPayloadHandlers.handleSyncFavorite(payload, ctx);
+                    }
+                });
 
-        CHANNEL.messageBuilder(SetAbsorptionPausedPacket.class, id++, NetworkDirection.PLAY_TO_SERVER)
-                .encoder(SetAbsorptionPausedPacket::encode)
-                .decoder(SetAbsorptionPausedPacket::decode)
-                .consumerMainThread(SetAbsorptionPausedPacket::handle)
-                .add();
+        registrar.playToServer(
+                CopyBookPacket.TYPE,
+                CopyBookPacket.STREAM_CODEC,
+                CopyBookPacket::handle);
 
-        CHANNEL.messageBuilder(SyncAbsorptionPausedPacket.class, id++, NetworkDirection.PLAY_TO_CLIENT)
-                .encoder(SyncAbsorptionPausedPacket::encode)
-                .decoder(SyncAbsorptionPausedPacket::decode)
-                .consumerMainThread(SyncAbsorptionPausedPacket::handle)
-                .add();
+        registrar.playToServer(
+                SetAbsorptionPausedPacket.TYPE,
+                SetAbsorptionPausedPacket.STREAM_CODEC,
+                SetAbsorptionPausedPacket::handle);
+
+        registrar.playToClient(
+                SyncAbsorptionPausedPacket.TYPE,
+                SyncAbsorptionPausedPacket.STREAM_CODEC,
+                (payload, ctx) -> {
+                    if (FMLEnvironment.dist.isClient()) {
+                        com.otectus.guidetome.client.ClientPayloadHandlers.handleSyncAbsorptionPaused(payload, ctx);
+                    }
+                });
     }
 
-    public static void sendTo(ServerPlayer player, Object msg) {
-        CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), msg);
+    public static void sendTo(ServerPlayer player, CustomPacketPayload payload) {
+        if (player == null || player.connection == null) return;
+        PacketDistributor.sendToPlayer(player, payload);
     }
 
-    public static void sendToServer(Object msg) {
-        CHANNEL.sendToServer(msg);
+    public static void sendToServer(CustomPacketPayload payload) {
+        PacketDistributor.sendToServer(payload);
     }
 }

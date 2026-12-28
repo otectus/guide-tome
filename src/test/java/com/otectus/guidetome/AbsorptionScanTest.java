@@ -8,12 +8,12 @@ import com.otectus.guidetome.impl.AbsorptionScan;
 import com.otectus.guidetome.impl.AdapterRegistry;
 import com.otectus.guidetome.impl.FunctionalItemDetector;
 import net.minecraft.SharedConstants;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraftforge.registries.ForgeRegistries;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -40,7 +40,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class AbsorptionScanTest {
 
     private static final ResourceLocation SCAN_ADAPTER =
-            new ResourceLocation("guidetome", "config/scan_test");
+            ResourceLocation.fromNamespaceAndPath("guidetome", "config/scan_test");
 
     @BeforeAll
     static void bootstrap() {
@@ -65,7 +65,7 @@ class AbsorptionScanTest {
                                     List<ResourceLocation> claimed) implements GuideSystemAdapter {
         @Override
         public Optional<BookKey> identify(ItemStack stack) {
-            ResourceLocation id = ForgeRegistries.ITEMS.getKey(stack.getItem());
+            ResourceLocation id = BuiltInRegistries.ITEM.getKey(stack.getItem());
             return id != null && claimed.contains(id)
                     ? Optional.of(new BookKey(systemId, id))
                     : Optional.empty();
@@ -80,7 +80,7 @@ class AbsorptionScanTest {
 
     @Test
     void reportsAnItemAnAdapterWouldClaim() {
-        ResourceLocation writtenBook = ForgeRegistries.ITEMS.getKey(Items.WRITTEN_BOOK);
+        ResourceLocation writtenBook = BuiltInRegistries.ITEM.getKey(Items.WRITTEN_BOOK);
         assertNotNull(writtenBook);
         registerClaiming(writtenBook);
 
@@ -96,12 +96,12 @@ class AbsorptionScanTest {
 
     @Test
     void doesNotReportItemsNoAdapterClaims() {
-        ResourceLocation writtenBook = ForgeRegistries.ITEMS.getKey(Items.WRITTEN_BOOK);
+        ResourceLocation writtenBook = BuiltInRegistries.ITEM.getKey(Items.WRITTEN_BOOK);
         assertNotNull(writtenBook);
         registerClaiming(writtenBook);
 
         AbsorptionScan.Report report = AbsorptionScan.run();
-        ResourceLocation stone = ForgeRegistries.ITEMS.getKey(Items.STONE);
+        ResourceLocation stone = BuiltInRegistries.ITEM.getKey(Items.STONE);
 
         assertFalse(report.absorbed().stream().anyMatch(a -> a.itemId().equals(stone)),
                 "an item no adapter claims must not be reported as absorbable");
@@ -109,7 +109,7 @@ class AbsorptionScanTest {
 
     @Test
     void anExcludedItemIsReportedAsProtectedRatherThanAbsorbable() {
-        ResourceLocation writtenBook = ForgeRegistries.ITEMS.getKey(Items.WRITTEN_BOOK);
+        ResourceLocation writtenBook = BuiltInRegistries.ITEM.getKey(Items.WRITTEN_BOOK);
         assertNotNull(writtenBook);
         registerClaiming(writtenBook);
         // Hard-exclude the very item the adapter claims: the gate must win, and the report must say
@@ -128,7 +128,7 @@ class AbsorptionScanTest {
 
     @Test
     void anExcludedNamespaceIsReportedWithItsReason() {
-        ResourceLocation writtenBook = ForgeRegistries.ITEMS.getKey(Items.WRITTEN_BOOK);
+        ResourceLocation writtenBook = BuiltInRegistries.ITEM.getKey(Items.WRITTEN_BOOK);
         assertNotNull(writtenBook);
         registerClaiming(writtenBook);
         AbsorptionPolicy.rebuild(List.of(), List.of("minecraft"));
@@ -142,8 +142,8 @@ class AbsorptionScanTest {
 
     @Test
     void countsAndGroupingsAgreeWithTheItemList() {
-        ResourceLocation writtenBook = ForgeRegistries.ITEMS.getKey(Items.WRITTEN_BOOK);
-        ResourceLocation knowledgeBook = ForgeRegistries.ITEMS.getKey(Items.KNOWLEDGE_BOOK);
+        ResourceLocation writtenBook = BuiltInRegistries.ITEM.getKey(Items.WRITTEN_BOOK);
+        ResourceLocation knowledgeBook = BuiltInRegistries.ITEM.getKey(Items.KNOWLEDGE_BOOK);
         assertNotNull(writtenBook);
         assertNotNull(knowledgeBook);
         registerClaiming(writtenBook, knowledgeBook);
@@ -172,7 +172,7 @@ class AbsorptionScanTest {
 
     @Test
     void theNamespaceDrillDownMatchesTheFullReport() {
-        ResourceLocation writtenBook = ForgeRegistries.ITEMS.getKey(Items.WRITTEN_BOOK);
+        ResourceLocation writtenBook = BuiltInRegistries.ITEM.getKey(Items.WRITTEN_BOOK);
         assertNotNull(writtenBook);
         registerClaiming(writtenBook);
 
@@ -206,7 +206,7 @@ class AbsorptionScanTest {
 
     @Test
     void theRenderedReportIsSelfDescribing() {
-        ResourceLocation writtenBook = ForgeRegistries.ITEMS.getKey(Items.WRITTEN_BOOK);
+        ResourceLocation writtenBook = BuiltInRegistries.ITEM.getKey(Items.WRITTEN_BOOK);
         assertNotNull(writtenBook);
         registerClaiming(writtenBook);
 
@@ -234,8 +234,8 @@ class AbsorptionScanTest {
         // Hand-built rather than scanned: the point is the rendering contract, and provoking a real
         // functional exclusion plus a real keyword rejection in one sweep would tie this test to
         // whichever vanilla items happen to satisfy the detector today.
-        ResourceLocation scroll = new ResourceLocation("examplemod", "spell_scroll");
-        ResourceLocation almanac = new ResourceLocation("examplemod", "wand_almanac");
+        ResourceLocation scroll = ResourceLocation.fromNamespaceAndPath("examplemod", "spell_scroll");
+        ResourceLocation almanac = ResourceLocation.fromNamespaceAndPath("examplemod", "wand_almanac");
         AbsorptionScan.Report report = new AbsorptionScan.Report(
                 10, List.of(), List.of(), Map.of(), Map.of(),
                 List.of(new AbsorptionScan.FunctionalExcluded(scroll,

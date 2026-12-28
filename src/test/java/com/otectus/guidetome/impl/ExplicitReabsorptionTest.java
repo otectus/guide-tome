@@ -1,5 +1,6 @@
 package com.otectus.guidetome.impl;
 
+import com.otectus.guidetome.TestFixtures;
 import com.otectus.guidetome.api.BookKey;
 import com.otectus.guidetome.api.GuideSystemAdapter;
 import com.otectus.guidetome.api.UnlockResult;
@@ -36,17 +37,17 @@ class ExplicitReabsorptionTest {
         Bootstrap.bootStrap();
     }
 
-    private static final ResourceLocation GREEDY = new ResourceLocation("guidetome", "config/greedy");
+    private static final ResourceLocation GREEDY = ResourceLocation.fromNamespaceAndPath("guidetome", "config/greedy");
 
     private static final BookKey KEY = new BookKey(
-            new ResourceLocation("guidetome", "patchouli"),
-            new ResourceLocation("botania", "lexicon"));
+            ResourceLocation.fromNamespaceAndPath("guidetome", "patchouli"),
+            ResourceLocation.fromNamespaceAndPath("botania", "lexicon"));
 
     /** Claims every non-empty stack, so a rejection can only come from the safety gate. */
     private record AlwaysMatchAdapter(ResourceLocation systemId) implements GuideSystemAdapter {
         @Override public int priority() { return 900; }
         @Override public Optional<BookKey> identify(ItemStack stack) {
-            return Optional.of(new BookKey(systemId, new ResourceLocation("test", "matched")));
+            return Optional.of(new BookKey(systemId, ResourceLocation.fromNamespaceAndPath("test", "matched")));
         }
         @Override public void open(BookKey key, Player clientPlayer) { }
     }
@@ -65,7 +66,7 @@ class ExplicitReabsorptionTest {
 
     private static ItemStack markedBook(int count) {
         ItemStack stack = new ItemStack(Items.BOOK, count);
-        stack.getOrCreateTag().putString("foo", "bar");
+        TestFixtures.putCustomData(stack, tag -> tag.putString("foo", "bar"));
         AbsorptionPolicy.markExtracted(stack);
         return stack;
     }
@@ -78,7 +79,7 @@ class ExplicitReabsorptionTest {
 
         assertEquals(1, retained.getCount());
         assertFalse(AbsorptionPolicy.isExtracted(retained));
-        assertEquals("bar", retained.getOrCreateTag().getString("foo"), "unrelated NBT is preserved");
+        assertEquals("bar", TestFixtures.customData(retained).getString("foo"), "unrelated custom_data is preserved");
         assertEquals(3, source.getCount());
         assertTrue(AbsorptionPolicy.isExtracted(source), "the source stack is never mutated");
     }

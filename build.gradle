@@ -1,19 +1,21 @@
 plugins {
+    id 'java-library'
     id 'eclipse'
     id 'idea'
     id 'maven-publish'
-    id 'net.minecraftforge.gradle' version '[6.0.16,6.2)'
-    id 'org.parchmentmc.librarian.forgegradle' version '1.+'
+    id 'net.neoforged.moddev' version '2.0.148'
 }
 
 version = mod_version
 group = mod_group_id
 
 base {
-    archivesName = mod_id
+    archivesName = "${mod_id}-neoforge-${minecraft_version}"
 }
 
-java.toolchain.languageVersion = JavaLanguageVersion.of(17)
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+
+def gameTestDir = project.file(project.findProperty('gameTestDirectory') ?: 'build/gametest')
 
 // Runtime regressions are loaded only by the headless GameTest run, never by the release jar.
 sourceSets {
@@ -23,57 +25,71 @@ sourceSets {
     }
 }
 
-minecraft {
-    mappings channel: mapping_channel, version: "${mapping_version}"
+configurations {
+    gameTestImplementation.extendsFrom implementation
+    gameTestCompileOnly.extendsFrom compileOnly
+    gameTestRuntimeOnly.extendsFrom runtimeOnly
+}
 
-    copyIdeResources = true
+neoForge {
+    version = project.neo_version
+
+    parchment {
+        mappingsVersion = project.parchment_mappings_version
+        minecraftVersion = project.parchment_minecraft_version
+    }
+
+    mods {
+        "${mod_id}" {
+            sourceSet sourceSets.main
+        }
+        "${mod_id}_gametest" {
+            sourceSet sourceSets.gameTest
+        }
+    }
 
     runs {
         configureEach {
-            workingDirectory project.file('run')
-
-            property 'forge.logging.markers', 'REGISTRIES'
-            property 'forge.logging.console.level', 'debug'
-
-            mods {
-                "${mod_id}" {
-                    source sourceSets.main
-                }
-            }
+            systemProperty 'forge.logging.markers', 'REGISTRIES'
+            logLevel = org.slf4j.event.Level.INFO
         }
 
-        // Curios ships mixins whose refmap is written in SRG names. A ForgeGradle dev run uses
-        // named mappings, so without these two properties Mixin looks up f_19803_ in a class that
-        // calls it firstTick and Curios fails to apply, taking the whole run down. output.srg comes
-        // from ForgeGradle's own createSrgToMcp task. Only needed because a *dependency* has
-        // mixins -- this mod has none of its own.
         client {
-            property 'forge.enabledGameTestNamespaces', mod_id
-            property 'mixin.env.remapRefMap', 'true'
-            property 'mixin.env.refMapRemappingFile', "${projectDir}/build/createSrgToMcp/output.srg"
+            client()
+            gameDirectory = project.file('run')
+            loadedMods = [mods."${mod_id}"]
+            systemProperty 'neoforge.enabledGameTestNamespaces', mod_id
         }
 
         server {
-            property 'forge.enabledGameTestNamespaces', mod_id
-            args '--nogui'
-            property 'mixin.env.remapRefMap', 'true'
-            property 'mixin.env.refMapRemappingFile', "${projectDir}/build/createSrgToMcp/output.srg"
+            server()
+            gameDirectory = project.file('run-server')
+            programArgument '--nogui'
+            loadedMods = [mods."${mod_id}"]
+            systemProperty 'neoforge.enabledGameTestNamespaces', mod_id
         }
 
         gameTestServer {
-            workingDirectory project.file('build/gametest')
-            mods {
-                "${mod_id}" { source sourceSets.gameTest }
-            }
-            property 'forge.enabledGameTestNamespaces', mod_id
-            property 'mixin.env.remapRefMap', 'true'
-            property 'mixin.env.refMapRemappingFile', "${projectDir}/build/createSrgToMcp/output.srg"
+            type = 'gameTestServer'
+            gameDirectory = gameTestDir
+            sourceSet = sourceSets.gameTest
+            loadedMods = [mods."${mod_id}", mods."${mod_id}_gametest"]
+            systemProperty 'neoforge.enabledGameTestNamespaces', mod_id
         }
 
         data {
-            workingDirectory project.file('run-data')
-            args '--mod', mod_id, '--all', '--output', file('src/generated/resources/'), '--existing', file('src/main/resources/')
+            data()
+            gameDirectory = project.file('run-data')
+            programArguments.addAll '--mod', mod_id, '--all',
+                    '--output', file('src/generated/resources/').absolutePath,
+                    '--existing', file('src/main/resources/').absolutePath
         }
+    }
+
+    unitTest {
+        enable()
+        testedMod = mods."${mod_id}"
+        loadedMods = [mods."${mod_id}"]
     }
 }
 
@@ -81,47 +97,51 @@ sourceSets.main.resources { srcDir 'src/generated/resources' }
 
 repositories {
     mavenCentral()
-    // Curios API. Note this is TheIllusiveC4's own maven, NOT BlameJared.
+    // Curios API (TheIllusiveC4's official maven).
     maven {
         name = 'Illusive Soulworks'
         url = 'https://maven.theillusivec4.top/'
     }
-    // Phase 2: Patchouli (CurseMaven or vazkii maven). Enable when Phase 2 starts.
-    // maven { url = 'https://maven.blamejared.com' }
-    // maven {
-    //     url = 'https://www.cursemaven.com'
-    //     content { includeGroup 'curse.maven' }
-    // }
 }
 
 dependencies {
-    minecraft "net.minecraftforge:forge:${minecraft_version}-${forge_version}"
+    // Curios is optional at runtime. The ':api' jar is all we compile against; every class naming
+    // a Curios type sits behind CuriosSupport's ModList gate. Pass -PwithoutCurios to run dev runs
+    // strictly standalone with zero optional dependencies.
+    compileOnly "top.theillusivec4.curios:curios-neoforge:${curios_version}:api"
+    if (!project.hasProperty('withoutCurios')) {
+        runtimeOnly "top.theillusivec4.curios:curios-neoforge:${curios_version}"
+    }
 
-    // Curios is optional at runtime. The ':api' jar has no mods.toml and cannot be loaded as a
-    // mod, so the full jar is needed for runClient/runGameTestServer; the api jar is all we
-    // compile against. Every class naming a Curios type sits behind CuriosSupport's ModList gate.
-    compileOnly fg.deobf("top.theillusivec4.curios:curios-forge:${curios_version}:api")
-    runtimeOnly fg.deobf("top.theillusivec4.curios:curios-forge:${curios_version}")
+    gameTestImplementation sourceSets.main.output
 
-    // Phase 2: Patchouli (pin exact version at implementation time)
-    // implementation fg.deobf("vazkii.patchouli:Patchouli:1.20.1-84-FORGE")
-
-    testImplementation platform('org.junit:junit-bom:5.10.2')
+    testImplementation platform("org.junit:junit-bom:${junit_version}")
     testImplementation 'org.junit.jupiter:junit-jupiter'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 
-tasks.named('test', Test) {
+neoForge.addModdingDependenciesTo(sourceSets.gameTest)
+
+tasks.named('test', Test).configure {
     useJUnitPlatform()
+    // ModDevGradle's unitTest runner uses build/minecraft-junit as working directory; expose the
+    // real project root so structural resource/source checks resolve src/main reliably.
+    systemProperty 'guidetome.projectDir', project.projectDir.absolutePath
+    testLogging {
+        events 'failed'
+        exceptionFormat 'full'
+    }
 }
 
 tasks.named('processResources', ProcessResources).configure {
     def replaceProperties = [
             minecraft_version      : minecraft_version,
             minecraft_version_range: minecraft_version_range,
-            forge_version          : forge_version,
-            forge_version_range    : forge_version_range,
+            neo_version            : neo_version,
+            neo_version_range      : neo_version_range,
             loader_version_range   : loader_version_range,
+            curios_version_range   : curios_version_range,
+            patchouli_version_range: patchouli_version_range,
             mod_id                 : mod_id,
             mod_name               : mod_name,
             mod_license            : mod_license,
@@ -130,20 +150,14 @@ tasks.named('processResources', ProcessResources).configure {
             mod_description        : mod_description,
     ]
     inputs.properties replaceProperties
+    filteringCharset = 'UTF-8'
 
-    filesMatching(['META-INF/mods.toml', 'pack.mcmeta']) {
+    filesMatching(['META-INF/neoforge.mods.toml', 'pack.mcmeta']) {
         expand replaceProperties
     }
 }
 
-// Reproducible builds: identical sources must produce a byte-identical jar (RT-17). Previously the
-// manifest embedded `new Date()`, evaluated at configuration time, so every build differed and the
-// jar could not be verified against its sources by a third party.
-//
-// SOURCE_DATE_EPOCH is the cross-ecosystem convention for "the timestamp a reproducible build should
-// claim". When a release pipeline sets it the attribute is emitted from that value in UTC; when it
-// is absent (a normal local build) the attribute is omitted entirely rather than filled with the
-// wall clock, because a timestamp nobody can reproduce is worse than no timestamp.
+// Reproducible builds: identical sources must produce a byte-identical jar (RT-17).
 def sourceDateEpoch = System.getenv('SOURCE_DATE_EPOCH')
 
 tasks.withType(AbstractArchiveTask).configureEach {
@@ -167,7 +181,6 @@ tasks.named('jar', Jar).configure {
     manifest {
         attributes(manifestAttributes)
     }
-    finalizedBy 'reobfJar'
 }
 
 publishing {

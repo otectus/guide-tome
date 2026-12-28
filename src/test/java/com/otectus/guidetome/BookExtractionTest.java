@@ -27,17 +27,17 @@ class BookExtractionTest {
     @Test
     void materializeReturnsOneDefensiveCopyWithOriginalData() {
         GuideTomeData data = new GuideTomeData();
-        BookKey key = new BookKey(new ResourceLocation("guidetome", "test"),
-                new ResourceLocation("minecraft", "written_book"));
+        BookKey key = new BookKey(ResourceLocation.fromNamespaceAndPath("guidetome", "test"),
+                ResourceLocation.fromNamespaceAndPath("minecraft", "written_book"));
         ItemStack source = new ItemStack(Items.WRITTEN_BOOK, 5);
-        source.getOrCreateTag().putInt("stored_xp", 345);
+        TestFixtures.putCustomData(source, tag -> tag.putInt("stored_xp", 345));
         data.unlockBook(key, source);
 
         ItemStack extracted = BookExtraction.materialize(data, key);
         AbsorptionPolicy.markExtracted(extracted);
 
         assertEquals(1, extracted.getCount());
-        assertEquals(345, extracted.getTag().getInt("stored_xp"));
+        assertEquals(345, TestFixtures.customData(extracted).getInt("stored_xp"));
         assertTrue(AbsorptionPolicy.isExtracted(extracted));
         assertFalse(AbsorptionPolicy.isExtracted(data.getBookStack(key)),
                 "marking the returned copy must not mutate retained capability data");

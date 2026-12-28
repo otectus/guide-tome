@@ -31,7 +31,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class GuiSheetTest {
 
-    private static final Path SHEET = Path.of("src", "main", "resources", "assets", "guidetome",
+    private static final Path SHEET = TestFixtures.projectPath("src", "main", "resources", "assets", "guidetome",
             "textures", "gui", "guide_tome.png");
 
     /**

@@ -1,5 +1,6 @@
 package com.otectus.guidetome.client.screen;
 
+import com.mojang.blaze3d.systems.RenderSystem;
 import com.otectus.guidetome.GuideTome;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.resources.ResourceLocation;
@@ -9,21 +10,17 @@ import net.minecraft.resources.ResourceLocation;
  *
  * <p>The sheet is generated, not hand-drawn: {@code tools/gui/generate_gui_sheet.py} is the source
  * of truth for the palette, the geometry and the sprite map below, and it verifies the nine-slice
- * invariants before writing the PNG. Change the coordinates here and you must change them there
- * too; {@code GuiSheetTest} fails the build if the two drift apart.
+ * invariants before writing the PNG. {@code GuiSheetTest} fails the build if the two drift apart.
  *
- * <p><b>The sheet must stay exactly 256x256.</b> Every {@code blitNineSliced} overload routes
- * through {@code blit(loc, x, y, u, v, w, h)} and {@code blitRepeating(...)}, both of which hardcode
- * a 256x256 texture in 1.20.1, so a differently sized sheet silently halves or doubles every UV.
- *
- * <p>Only the 10- and 11-argument {@code blitNineSliced} overloads are used. The 13-argument one
- * passes {@code pLeftSliceWidth} where the right column's destination width belongs, so asymmetric
- * slices render wrong; the shorter overloads force symmetry and dodge it.
+ * <p><b>The sheet stays exactly 256x256.</b> Minecraft 1.21.1 removed {@code GuiGraphics#blitNineSliced}
+ * in favor of atlas sprites; {@link #blitNineSliced} reproduces the exact nine-slice tiling against
+ * the single 256x256 PNG so visual presentation and resource packs stay 100% compatible with the
+ * Forge 1.20.1 edition.
  */
 public final class TomeSprites {
 
-    public static final ResourceLocation SHEET =
-            new ResourceLocation(GuideTome.MOD_ID, "textures/gui/guide_tome.png");
+    public static final ResourceLocation SHEET = GuideTome.id("textures/gui/guide_tome.png");
+    private static final int SHEET_SIZE = 256;
 
     // Nine-slice sources: x, y, source size, corner slice.
     private static final int PANEL_X = 0, PANEL_Y = 0, PANEL_SRC = 96, PANEL_SLICE = 8;
@@ -50,7 +47,6 @@ public final class TomeSprites {
     private static final int ROW_SELECTED_X = 72;
 
     private static final int SLOT_X = 0, SLOT_Y = 122;
-    /** Vanilla slot size: an 18x18 trough around a 16x16 item. */
     public static final int SLOT_SIZE = 18;
 
     private static final int ICON_Y = 122;
@@ -65,83 +61,118 @@ public final class TomeSprites {
     private static final int STAR_FILLED_X = 92;
     private static final int STAR_HOLLOW_X = 102;
 
-    private TomeSprites() {
-    }
+    private TomeSprites() {}
 
-    /** The main window: tooled leather with a stitched groove inside the bevel. */
     public static void panel(GuiGraphics graphics, int x, int y, int width, int height) {
-        graphics.blitNineSliced(SHEET, x, y, width, height, PANEL_SLICE, PANEL_SLICE,
+        RenderSystem.enableBlend();
+        blitNineSliced(graphics, x, y, width, height, PANEL_SLICE, PANEL_SLICE,
                 PANEL_SRC, PANEL_SRC, PANEL_X, PANEL_Y);
     }
 
-    /** A recessed well. Used at two very different sizes: the search field and the book list. */
     public static void trough(GuiGraphics graphics, int x, int y, int width, int height) {
-        graphics.blitNineSliced(SHEET, x, y, width, height, TROUGH_SLICE, TROUGH_SLICE,
+        blitNineSliced(graphics, x, y, width, height, TROUGH_SLICE, TROUGH_SLICE,
                 TROUGH_SRC, TROUGH_SRC, TROUGH_X, TROUGH_Y);
     }
 
-    /** The engraved 2px rule under the title. */
     public static void rule(GuiGraphics graphics, int x, int y, int width) {
-        graphics.blitNineSliced(SHEET, x, y, width, RULE_H, RULE_SLICE, RULE_SLICE,
+        blitNineSliced(graphics, x, y, width, RULE_H, RULE_SLICE, RULE_SLICE,
                 RULE_W, RULE_H, RULE_X, RULE_Y);
     }
 
-    /** One button face. {@code u} is one of the {@code BTN_*_U} columns. */
     public static void button(GuiGraphics graphics, int x, int y, int width, int height, int u) {
-        graphics.blitNineSliced(SHEET, x, y, width, height, BTN_SLICE, BTN_SLICE,
+        RenderSystem.enableBlend();
+        blitNineSliced(graphics, x, y, width, height, BTN_SLICE, BTN_SLICE,
                 BTN_SRC, BTN_SRC, u, BTN_Y);
     }
 
-    /**
-     * The scrollbar gutter.
-     *
-     * <p>Must be drawn fully opaque and exactly {@code BAR_W} wide at exactly the list's
-     * {@code getScrollbarPosition()}: vanilla still paints its own black {@code fill()} track
-     * immediately before {@code renderDecorations} runs, and this is what covers it.
-     */
     public static void scrollTrack(GuiGraphics graphics, int x, int y, int height) {
-        graphics.blitNineSliced(SHEET, x, y, BAR_W, height, TRACK_SLICE, TRACK_SLICE,
+        blitNineSliced(graphics, x, y, BAR_W, height, TRACK_SLICE, TRACK_SLICE,
                 BAR_W, BAR_SRC_H, TRACK_X, TRACK_Y);
     }
 
-    /** The scrollbar thumb. Source width equals destination width, so it slices vertically only. */
     public static void scrollThumb(GuiGraphics graphics, int x, int y, int height) {
-        graphics.blitNineSliced(SHEET, x, y, BAR_W, height, THUMB_SLICE, THUMB_SLICE,
+        blitNineSliced(graphics, x, y, BAR_W, height, THUMB_SLICE, THUMB_SLICE,
                 BAR_W, BAR_SRC_H, THUMB_X, THUMB_Y);
     }
 
-    /** Row background. Ledger rows are transparent apart from a hairline along their bottom. */
     public static void rowBackground(GuiGraphics graphics, int x, int y, int width,
                                      boolean hovered, boolean selected) {
+        RenderSystem.enableBlend();
         int u = hovered ? ROW_HOVER_X : (selected ? ROW_SELECTED_X : ROW_LEDGER_X);
-        graphics.blitNineSliced(SHEET, x, y, width, ROW_SPRITE_H, ROW_SLICE, ROW_SLICE,
+        blitNineSliced(graphics, x, y, width, ROW_SPRITE_H, ROW_SLICE, ROW_SLICE,
                 ROW_SRC_W, ROW_SPRITE_H, u, ROW_Y);
     }
 
-    /**
-     * The item well behind a row's book icon.
-     *
-     * <p>Always blit this <em>before</em> {@code GuiGraphics.renderItem}. That call translates to
-     * z = 150 and flushes; larger z is nearer under the GUI's ortho projection and the depth test
-     * is {@code LEQUAL}, so chrome drawn at z = 0 afterwards is silently culled where it overlaps.
-     */
     public static void slot(GuiGraphics graphics, int x, int y) {
-        graphics.blit(SHEET, x, y, SLOT_X, SLOT_Y, SLOT_SIZE, SLOT_SIZE);
+        graphics.blit(SHEET, x, y, SLOT_X, SLOT_Y, SLOT_SIZE, SLOT_SIZE, SHEET_SIZE, SHEET_SIZE);
     }
 
-    /** Favourite marker: solid gold when favourited, an outline with a dark centre when not. */
     public static void star(GuiGraphics graphics, int x, int y, boolean filled) {
+        RenderSystem.enableBlend();
         graphics.blit(SHEET, x, y, filled ? STAR_FILLED_X : STAR_HOLLOW_X, STAR_Y,
-                STAR_SIZE, STAR_SIZE);
+                STAR_SIZE, STAR_SIZE, SHEET_SIZE, SHEET_SIZE);
     }
 
     public static void copyIcon(GuiGraphics graphics, int x, int y, boolean hovered) {
         graphics.blit(SHEET, x, y, hovered ? ICON_COPY_HOVER_X : ICON_COPY_X, ICON_Y,
-                ICON_SIZE, ICON_SIZE);
+                ICON_SIZE, ICON_SIZE, SHEET_SIZE, SHEET_SIZE);
     }
 
     public static void extractIcon(GuiGraphics graphics, int x, int y, boolean hovered) {
         graphics.blit(SHEET, x, y, hovered ? ICON_EXTRACT_HOVER_X : ICON_EXTRACT_X, ICON_Y,
-                ICON_SIZE, ICON_SIZE);
+                ICON_SIZE, ICON_SIZE, SHEET_SIZE, SHEET_SIZE);
+    }
+
+    /**
+     * Symmetric nine-slice blit with tiled edges and center, matching Minecraft 1.20.1's
+     * {@code GuiGraphics#blitNineSliced} behavior against the 256x256 {@link #SHEET}.
+     */
+    private static void blitNineSliced(GuiGraphics g, int x, int y, int width, int height,
+                                       int sliceW, int sliceH,
+                                       int srcW, int srcH, int u, int v) {
+        if (width <= 0 || height <= 0) return;
+        int sw = Math.min(sliceW, Math.min(srcW / 2, width / 2));
+        int sh = Math.min(sliceH, Math.min(srcH / 2, height / 2));
+        int midW = width - 2 * sw;
+        int midH = height - 2 * sh;
+        int srcMidW = srcW - 2 * sw;
+        int srcMidH = srcH - 2 * sh;
+
+        // 4 corners
+        if (sw > 0 && sh > 0) {
+            g.blit(SHEET, x, y, u, v, sw, sh, SHEET_SIZE, SHEET_SIZE);
+            g.blit(SHEET, x + width - sw, y, u + srcW - sw, v, sw, sh, SHEET_SIZE, SHEET_SIZE);
+            g.blit(SHEET, x, y + height - sh, u, v + srcH - sh, sw, sh, SHEET_SIZE, SHEET_SIZE);
+            g.blit(SHEET, x + width - sw, y + height - sh, u + srcW - sw, v + srcH - sh, sw, sh,
+                    SHEET_SIZE, SHEET_SIZE);
+        }
+
+        // Top & bottom edges
+        if (midW > 0 && sh > 0 && srcMidW > 0) {
+            blitTiled(g, x + sw, y, midW, sh, u + sw, v, srcMidW, sh);
+            blitTiled(g, x + sw, y + height - sh, midW, sh, u + sw, v + srcH - sh, srcMidW, sh);
+        }
+
+        // Left & right edges
+        if (midH > 0 && sw > 0 && srcMidH > 0) {
+            blitTiled(g, x, y + sh, sw, midH, u, v + sh, sw, srcMidH);
+            blitTiled(g, x + width - sw, y + sh, sw, midH, u + srcW - sw, v + sh, sw, srcMidH);
+        }
+
+        // Center
+        if (midW > 0 && midH > 0 && srcMidW > 0 && srcMidH > 0) {
+            blitTiled(g, x + sw, y + sh, midW, midH, u + sw, v + sh, srcMidW, srcMidH);
+        }
+    }
+
+    private static void blitTiled(GuiGraphics g, int x, int y, int width, int height,
+                                  int u, int v, int tileW, int tileH) {
+        for (int dy = 0; dy < height; dy += tileH) {
+            int drawH = Math.min(tileH, height - dy);
+            for (int dx = 0; dx < width; dx += tileW) {
+                int drawW = Math.min(tileW, width - dx);
+                g.blit(SHEET, x + dx, y + dy, u, v, drawW, drawH, SHEET_SIZE, SHEET_SIZE);
+            }
+        }
     }
 }

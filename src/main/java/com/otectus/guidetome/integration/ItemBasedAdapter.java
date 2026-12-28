@@ -3,19 +3,21 @@ package com.otectus.guidetome.integration;
 import com.otectus.guidetome.api.BookKey;
 import com.otectus.guidetome.api.GuideSystemAdapter;
 import com.otectus.guidetome.impl.ItemRefs;
+import com.otectus.guidetome.impl.UseSimulator;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.registries.ForgeRegistries;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
 /**
  * Adapter for simple guide books represented by a single registered item.
- * Identification is by item registry key; opening uses
- * {@link com.otectus.guidetome.impl.UseSimulator} on the client.
+ * Identification is by item registry key; opening uses {@link UseSimulator}.
  */
 public class ItemBasedAdapter implements GuideSystemAdapter {
 
@@ -37,7 +39,7 @@ public class ItemBasedAdapter implements GuideSystemAdapter {
     @Override
     public Optional<BookKey> identify(ItemStack stack) {
         if (stack == null || stack.isEmpty()) return Optional.empty();
-        ResourceLocation id = ForgeRegistries.ITEMS.getKey(stack.getItem());
+        ResourceLocation id = BuiltInRegistries.ITEM.getKey(stack.getItem());
         if (!itemId.equals(id)) return Optional.empty();
         return Optional.of(new BookKey(systemId, itemId));
     }
@@ -56,15 +58,14 @@ public class ItemBasedAdapter implements GuideSystemAdapter {
                     Component.translatable("guidetome.unknown_item", itemId.toString()), false);
             return;
         }
-        com.otectus.guidetome.impl.UseSimulator.simulateClientUse(opener, clientPlayer);
+        UseSimulator.simulateClientUse(opener, clientPlayer);
     }
 
     @Override
-    public void openServer(BookKey key, net.minecraft.server.level.ServerPlayer serverPlayer,
-                           ItemStack sourceStack) {
+    public void openServer(BookKey key, ServerPlayer serverPlayer, ItemStack sourceStack) {
         ItemStack opener = ItemRefs.openerFor(itemId, sourceStack);
         if (opener.isEmpty()) return;
-        com.otectus.guidetome.impl.UseSimulator.simulateServerUse(opener, serverPlayer);
+        UseSimulator.simulateServerUse(opener, serverPlayer);
     }
 
     @Override
@@ -73,7 +74,7 @@ public class ItemBasedAdapter implements GuideSystemAdapter {
     }
 
     @Override
-    public java.util.Collection<BookKey> enumerateAll() {
+    public Collection<BookKey> enumerateAll() {
         return List.of(new BookKey(systemId, itemId));
     }
 

@@ -1,19 +1,24 @@
 package com.otectus.guidetome.impl;
 
 import com.otectus.guidetome.GuideTome;
-import net.minecraft.nbt.CompoundTag;
+import com.otectus.guidetome.item.ModDataComponents;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.Unit;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.CustomData;
 
 /**
  * Replays native book {@code use()} calls on whichever logical side handles the opening path:
  * temporarily swaps the selected hotbar slot for a synthetic "virtual" stack, invokes its
  * {@code use} method, then restores the original stack no matter what happens. The synthetic
- * stack is tagged so safety filters can drop it if a mod tries to consume it.
+ * stack is tagged with {@link ModDataComponents#VIRTUAL} so safety filters ignore it if a mod
+ * tries to inspect or absorb it.
  */
 public final class UseSimulator {
 
@@ -24,9 +29,6 @@ public final class UseSimulator {
     public static void simulateClientUse(ItemStack fakeStack, Player player) {
         if (!player.level().isClientSide) return;
         if (!player.isLocalPlayer()) return;
-        // Never proceed with an empty stack: ItemStack.copy() on an empty stack returns the shared
-        // ItemStack.EMPTY singleton, so setCount/getOrCreateTag below would write the virtual marker
-        // into global state visible to every other mod. See prepare().
         if (isUnusable(fakeStack)) {
             GuideTome.LOGGER.warn("UseSimulator: refusing to simulate use of an empty stack");
             player.displayClientMessage(
@@ -47,8 +49,6 @@ public final class UseSimulator {
                 GuideTome.LOGGER.debug("UseSimulator: {} -> {}", fakeStack.getItem(), result.getResult());
             }
         } catch (Throwable t) {
-            // Foreign use() blew up — log with a stack trace and tell the player instead of
-            // silently doing nothing, so a broken integration is visible rather than mysterious.
             GuideTome.LOGGER.warn("UseSimulator: foreign use() threw for {}", fakeStack.getItem(), t);
             player.displayClientMessage(
                     Component.translatable("guidetome.open_failed", fakeStack.getHoverName()), false);
@@ -57,13 +57,7 @@ public final class UseSimulator {
         }
     }
 
-    /**
-     * Server-side counterpart to {@link #simulateClientUse}: swaps the player's
-     * selected slot for a synthetic stack, calls its {@code use} so a foreign mod
-     * runs its server-side open logic (e.g. sending its own GUI-open packet), then
-     * restores the original stack no matter what happens.
-     */
-    public static void simulateServerUse(ItemStack fakeStack, net.minecraft.server.level.ServerPlayer player) {
+    public static void simulateServerUse(ItemStack fakeStack, ServerPlayer player) {
         if (player.level().isClientSide) return;
         if (isUnusable(fakeStack)) {
             GuideTome.LOGGER.warn("UseSimulator(server): refusing to simulate use of an empty stack");
@@ -89,13 +83,6 @@ public final class UseSimulator {
         }
     }
 
-    /**
-     * A stack is unusable as a simulation subject when it is null or empty. This check is the guard
-     * that keeps {@link ItemStack#EMPTY} out of {@link #prepare}: {@code ItemStack.copy()} returns
-     * the {@code EMPTY} singleton itself for an empty stack, and {@code getOrCreateTag()} on that
-     * singleton installs a tag that every other mod then observes through
-     * {@code ItemStack.EMPTY.getTag()}.
-     */
     public static boolean isUnusable(ItemStack stack) {
         return stack == null || stack.isEmpty();
     }
@@ -104,26 +91,19 @@ public final class UseSimulator {
     private static ItemStack prepare(ItemStack source) {
         ItemStack fake = source.copy();
         fake.setCount(1);
-        CompoundTag tag = fake.getOrCreateTag();
-        tag.putBoolean(VIRTUAL_TAG, true);
+        markVirtual(fake);
         return fake;
     }
 
-    /**
-     * Puts the player's original stack back, unconditionally.
-     *
-     * <p>This is deliberately blunt. Whatever foreign {@code use()} left in the simulated slot is
-     * discarded, which makes the simulation net-zero by construction: the player cannot gain an item
-     * from opening a book. Keeping a foreign replacement and re-homing the original elsewhere would
-     * be friendlier to "transform on use" items — but it would also mint a free item on every open
-     * for any book whose {@code use()} does {@code player.setItemInHand(hand, new ItemStack(x))},
-     * and this method runs on both logical sides on every open from the tome UI. Never trade a
-     * duplication exploit for politeness; the discarded stack only ever exists because we put a
-     * synthetic item in that slot a moment ago.
-     *
-     * <p>The replacement is logged so a mod that behaves this way is diagnosable rather than
-     * mysterious.
-     */
+    public static void markVirtual(ItemStack stack) {
+        if (stack == null || stack.isEmpty()) return;
+        if (ModDataComponents.VIRTUAL.isBound()) {
+            stack.set(ModDataComponents.VIRTUAL.get(), Unit.INSTANCE);
+        } else {
+            CustomData.update(DataComponents.CUSTOM_DATA, stack, tag -> tag.putBoolean(VIRTUAL_TAG, true));
+        }
+    }
+
     private static void restore(Inventory inv, int slot, ItemStack fake, ItemStack original) {
         ItemStack current = inv.items.get(slot);
         if (current != fake && !current.isEmpty() && !isVirtual(current)) {
@@ -136,7 +116,10 @@ public final class UseSimulator {
 
     public static boolean isVirtual(ItemStack stack) {
         if (stack == null || stack.isEmpty()) return false;
-        CompoundTag tag = stack.getTag();
-        return tag != null && tag.getBoolean(VIRTUAL_TAG);
+        if (ModDataComponents.VIRTUAL.isBound() && stack.has(ModDataComponents.VIRTUAL.get())) {
+            return true;
+        }
+        CustomData customData = stack.get(DataComponents.CUSTOM_DATA);
+        return customData != null && customData.copyTag().getBoolean(VIRTUAL_TAG);
     }
 }

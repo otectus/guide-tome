@@ -30,8 +30,8 @@ class GuideTomeDataTest {
 
     private static BookKey patchouli(String mod, String book) {
         return new BookKey(
-                new ResourceLocation("guidetome", "patchouli"),
-                new ResourceLocation(mod, book));
+                ResourceLocation.fromNamespaceAndPath("guidetome", "patchouli"),
+                ResourceLocation.fromNamespaceAndPath(mod, book));
     }
 
     @Test
@@ -63,32 +63,68 @@ class GuideTomeDataTest {
         expected.forEach(data::unlockBook);
         data.setReceivedTome(true);
 
-        CompoundTag tag = data.serializeNBT();
+        CompoundTag tag = data.serializeNBT(TestFixtures.registries());
 
         GuideTomeData copy = new GuideTomeData();
-        copy.deserializeNBT(tag);
+        copy.deserializeNBT(TestFixtures.registries(), tag);
 
         assertTrue(copy.hasReceivedTome());
         assertIterableEquals(expected, new ArrayList<>(copy.getBooks()));
     }
 
     @Test
-    void retainedStackNbtSurvivesRoundTrip() {
+    void retainedStackComponentsSurviveRoundTrip() {
         GuideTomeData data = new GuideTomeData();
         BookKey key = patchouli("example", "stateful_guide");
         ItemStack source = new ItemStack(Items.WRITTEN_BOOK, 4);
-        source.getOrCreateTag().putString("example:book_id", "chapter_two");
+        TestFixtures.putCustomData(source, tag -> tag.putString("example:book_id", "chapter_two"));
 
         assertTrue(data.unlockBook(key, source));
-        CompoundTag saved = data.serializeNBT();
+        CompoundTag saved = data.serializeNBT(TestFixtures.registries());
 
         GuideTomeData copy = new GuideTomeData();
-        copy.deserializeNBT(saved);
+        copy.deserializeNBT(TestFixtures.registries(), saved);
         ItemStack retained = copy.getBookStack(key);
 
         assertEquals(1, retained.getCount());
         assertEquals(Items.WRITTEN_BOOK, retained.getItem());
-        assertEquals("chapter_two", retained.getTag().getString("example:book_id"));
+        assertEquals("chapter_two", TestFixtures.customData(retained).getString("example:book_id"));
+    }
+
+    @Test
+    void unavailableModItemStackIsPreservedLosslesslyAcrossSaveReload() {
+        BookKey missingModKey = patchouli("absentmod", "codex");
+        CompoundTag rawStack = new CompoundTag();
+        rawStack.putString("id", "absentmod:codex_item");
+        rawStack.putInt("count", 1);
+        CompoundTag components = new CompoundTag();
+        components.putString("absentmod:chapter", "arcana");
+        rawStack.put("components", components);
+
+        CompoundTag entry = missingModKey.toNbt();
+        entry.put("stack", rawStack);
+        ListTag list = new ListTag();
+        list.add(entry);
+        CompoundTag saved = new CompoundTag();
+        saved.put("books", list);
+
+        GuideTomeData loaded = new GuideTomeData();
+        loaded.deserializeNBT(TestFixtures.registries(), saved);
+
+        assertTrue(loaded.hasBook(missingModKey), "entry key must survive while mod is absent");
+        assertTrue(loaded.getBookStack(missingModKey).isEmpty(), "absent item cannot instantiate");
+        assertTrue(loaded.hasUnparsedStack(missingModKey), "raw stack NBT must be preserved");
+
+        CompoundTag resaved = loaded.serializeNBT(TestFixtures.registries());
+        ListTag resavedBooks = resaved.getList("books", net.minecraft.nbt.Tag.TAG_COMPOUND);
+        assertEquals(1, resavedBooks.size());
+        CompoundTag preservedStack = resavedBooks.getCompound(0).getCompound("stack");
+        assertEquals("absentmod:codex_item", preservedStack.getString("id"));
+        assertEquals("arcana", preservedStack.getCompound("components").getString("absentmod:chapter"));
+
+        GuideTomeData cloned = new GuideTomeData();
+        cloned.copyFrom(loaded);
+        assertTrue(cloned.hasUnparsedStack(missingModKey));
     }
 
     @Test
@@ -99,10 +135,10 @@ class GuideTomeDataTest {
         assertTrue(data.getBookStack(key).isEmpty());
 
         ItemStack replacement = new ItemStack(Items.WRITTEN_BOOK);
-        replacement.getOrCreateTag().putBoolean("opens", true);
+        TestFixtures.putCustomData(replacement, tag -> tag.putBoolean("opens", true));
         assertFalse(data.unlockBook(key, replacement));
 
-        assertTrue(data.getBookStack(key).getTag().getBoolean("opens"));
+        assertTrue(TestFixtures.customData(data.getBookStack(key)).getBoolean("opens"));
     }
 
     @Test
@@ -121,7 +157,7 @@ class GuideTomeDataTest {
         tag.put("books", list);
 
         GuideTomeData data = new GuideTomeData();
-        data.deserializeNBT(tag); // must not throw
+        data.deserializeNBT(TestFixtures.registries(), tag); // must not throw
 
         assertEquals(2, data.getBooks().size());
         assertTrue(data.hasBook(patchouli("botania", "lexicon")));
@@ -137,7 +173,7 @@ class GuideTomeDataTest {
         tag.put("books", list);
 
         GuideTomeData data = new GuideTomeData();
-        data.deserializeNBT(tag);
+        data.deserializeNBT(TestFixtures.registries(), tag);
 
         assertEquals(1, data.getBooks().size());
     }

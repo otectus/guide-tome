@@ -35,9 +35,9 @@ class ModIntegrationsTest {
     }
 
     private static final ResourceLocation REGISTERED =
-            new ResourceLocation("guidetome", "testprefix/book");
+            ResourceLocation.fromNamespaceAndPath("guidetome", "testprefix/book");
     private static final ResourceLocation ABSENT =
-            new ResourceLocation("guidetome", "testprefix/does_not_exist");
+            ResourceLocation.fromNamespaceAndPath("guidetome", "testprefix/does_not_exist");
 
     /** The registry is a process-wide singleton; leave it as it was found. */
     @BeforeEach
@@ -59,7 +59,7 @@ class ModIntegrationsTest {
 
         Optional<GuideSystemAdapter> adapter = AdapterRegistry.get().adapterFor(REGISTERED);
         assertTrue(adapter.isPresent());
-        assertEquals(new ResourceLocation("minecraft", "book"),
+        assertEquals(ResourceLocation.fromNamespaceAndPath("minecraft", "book"),
                 adapter.orElseThrow().identify(new ItemStack(Items.BOOK)).orElseThrow().bookId());
         assertTrue(adapter.orElseThrow().identify(new ItemStack(Items.PAPER)).isEmpty());
     }

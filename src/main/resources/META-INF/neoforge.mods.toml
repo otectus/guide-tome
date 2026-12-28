@@ -1,0 +1,64 @@
+modLoader="javafml"
+loaderVersion="${loader_version_range}"
+license="${mod_license}"
+
+[[mods]]
+modId="${mod_id}"
+version="${mod_version}"
+displayName="${mod_name}"
+authors="${mod_authors}"
+description='''${mod_description}'''
+
+[[dependencies.${mod_id}]]
+    modId="neoforge"
+    type="required"
+    versionRange="${neo_version_range}"
+    ordering="NONE"
+    side="BOTH"
+
+[[dependencies.${mod_id}]]
+    modId="minecraft"
+    type="required"
+    versionRange="${minecraft_version_range}"
+    ordering="NONE"
+    side="BOTH"
+
+# Curios is optional. ordering=AFTER guarantees Curios is constructed and its lifecycle events
+# dispatched before ours, so CuriosApi and its capabilities are initialised by the time
+# ModIntegrations.setupAll() runs during our commonSetup. Without Curios the slot/entity datapack
+# files load into nothing and no Curios-typed class is ever classloaded.
+[[dependencies.${mod_id}]]
+    modId="curios"
+    type="optional"
+    versionRange="${curios_version_range}"
+    ordering="AFTER"
+    side="BOTH"
+
+# Patchouli is detected reflectively and is never required. ordering=AFTER makes NeoForge construct
+# and dispatch lifecycle events to Patchouli before us so PatchouliGuideAdapter.tryInit() finds the
+# API classes. BookRegistry still loads during resource/datapack load, so the custom-item map stays
+# lazily built and is invalidated by PatchouliReloadHandler on every datapack sync.
+[[dependencies.${mod_id}]]
+    modId="patchouli"
+    type="optional"
+    versionRange="${patchouli_version_range}"
+    ordering="AFTER"
+    side="BOTH"
+
+# GuideME is detected reflectively and is never required. ordering=AFTER ensures GuideME's items
+# and data components are registered before ModIntegrations.setupAll().
+[[dependencies.${mod_id}]]
+    modId="guideme"
+    type="optional"
+    versionRange="[21.1,)"
+    ordering="AFTER"
+    side="BOTH"
+
+# Modonomicon is detected reflectively and is never required. ordering=AFTER ensures Modonomicon's
+# items and data components are registered before ModIntegrations.setupAll().
+[[dependencies.${mod_id}]]
+    modId="modonomicon"
+    type="optional"
+    versionRange="[1.21.1,)"
+    ordering="AFTER"
+    side="BOTH"

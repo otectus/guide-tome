@@ -4,22 +4,20 @@ import com.otectus.guidetome.api.BookKey;
 import com.otectus.guidetome.api.GuideSystemAdapter;
 import com.otectus.guidetome.impl.ItemRefs;
 import com.otectus.guidetome.impl.UseSimulator;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.registries.ForgeRegistries;
 
 import java.util.Optional;
 
 /**
  * Positive override adapter: any item in the {@code #guidetome:guide_books} tag is treated as a
- * guide book. Runs at priority 50 — above the keyword catch-all ({@code 0}) so a packmaker can
- * force-absorb an item the heuristic rejects, but below concrete adapters ({@code 100}) so explicit
- * integrations still win. The {@code #guidetome:absorb_blocklist} tag still hard-blocks it, giving
- * precedence: never-absorb &gt; positive tag &gt; heuristic.
+ * guide book at priority {@code 50}.
  */
 public class TaggedGuideBookAdapter implements GuideSystemAdapter {
 
@@ -36,7 +34,6 @@ public class TaggedGuideBookAdapter implements GuideSystemAdapter {
 
     @Override
     public int priority() {
-        // Between concrete adapters (100) and the keyword catch-all (0).
         return 50;
     }
 
@@ -48,7 +45,7 @@ public class TaggedGuideBookAdapter implements GuideSystemAdapter {
         if (item instanceof BlockItem) return Optional.empty();
         if (stack.is(ModTags.Items.ABSORB_BLOCKLIST)) return Optional.empty();
         if (!stack.is(ModTags.Items.GUIDE_BOOKS)) return Optional.empty();
-        ResourceLocation id = ForgeRegistries.ITEMS.getKey(item);
+        ResourceLocation id = BuiltInRegistries.ITEM.getKey(item);
         if (id == null) return Optional.empty();
         return Optional.of(new BookKey(systemId, id));
     }
@@ -71,8 +68,7 @@ public class TaggedGuideBookAdapter implements GuideSystemAdapter {
     }
 
     @Override
-    public void openServer(BookKey key, net.minecraft.server.level.ServerPlayer serverPlayer,
-                           ItemStack sourceStack) {
+    public void openServer(BookKey key, ServerPlayer serverPlayer, ItemStack sourceStack) {
         ItemStack opener = ItemRefs.openerFor(key.bookId(), sourceStack);
         if (opener.isEmpty()) return;
         UseSimulator.simulateServerUse(opener, serverPlayer);

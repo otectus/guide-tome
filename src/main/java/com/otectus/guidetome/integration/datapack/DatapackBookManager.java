@@ -6,6 +6,7 @@ import com.google.gson.JsonObject;
 import com.otectus.guidetome.GuideTome;
 import com.otectus.guidetome.api.GuideSystemAdapter;
 import com.otectus.guidetome.impl.AdapterRegistry;
+import com.otectus.guidetome.impl.ItemRefs;
 import com.otectus.guidetome.integration.ItemBasedAdapter;
 import com.otectus.guidetome.network.GuideTomeNetwork;
 import com.otectus.guidetome.network.SyncBookDefsPacket;
@@ -16,11 +17,10 @@ import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.server.packs.resources.SimpleJsonResourceReloadListener;
 import net.minecraft.util.GsonHelper;
 import net.minecraft.util.profiling.ProfilerFiller;
-import net.minecraftforge.event.AddReloadListenerEvent;
-import net.minecraftforge.event.OnDatapackSyncEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.registries.ForgeRegistries;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.AddReloadListenerEvent;
+import net.neoforged.neoforge.event.OnDatapackSyncEvent;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -29,17 +29,13 @@ import java.util.Map;
 /**
  * Loads packmaker-defined guide books from {@code data/<namespace>/guidetome/books/*.json}, e.g.
  * <pre>{ "item": "immersiveengineering:manual", "name": "Engineer's Manual" }</pre>
- * Each definition becomes a single-item {@link ItemBasedAdapter}. Definitions are applied
- * server-side on datapack load and synced to clients (so client-side book opening and the tome UI
- * see them on dedicated servers too).
  */
-@Mod.EventBusSubscriber(modid = GuideTome.MOD_ID)
+@EventBusSubscriber(modid = GuideTome.MOD_ID)
 public final class DatapackBookManager extends SimpleJsonResourceReloadListener {
 
     private static final Gson GSON = new Gson();
     private static final String DIRECTORY = "guidetome/books";
 
-    /** Last applied definitions, sent to players on datapack sync. */
     private static volatile List<BookDef> currentDefs = List.of();
 
     public DatapackBookManager() {
@@ -53,12 +49,12 @@ public final class DatapackBookManager extends SimpleJsonResourceReloadListener 
             ResourceLocation file = entry.getKey();
             try {
                 JsonObject obj = GsonHelper.convertToJsonObject(entry.getValue(), "book");
-                ResourceLocation itemId = new ResourceLocation(GsonHelper.getAsString(obj, "item"));
+                ResourceLocation itemId = ResourceLocation.parse(GsonHelper.getAsString(obj, "item"));
                 String name = GsonHelper.getAsString(obj, "name", null);
                 ResourceLocation systemId = obj.has("system")
-                        ? new ResourceLocation(GsonHelper.getAsString(obj, "system"))
-                        : new ResourceLocation(GuideTome.MOD_ID,
-                                AdapterRegistry.DATAPACK_PREFIX + file.getNamespace() + "/" + file.getPath());
+                        ? ResourceLocation.parse(GsonHelper.getAsString(obj, "system"))
+                        : GuideTome.id(AdapterRegistry.DATAPACK_PREFIX
+                                + file.getNamespace() + "/" + file.getPath());
                 defs.add(new BookDef(systemId, itemId, name));
             } catch (Exception e) {
                 GuideTome.LOGGER.warn("Guide Tome: skipping invalid datapack book '{}': {}", file, e.getMessage());
@@ -73,7 +69,7 @@ public final class DatapackBookManager extends SimpleJsonResourceReloadListener 
     public static void applyDefs(List<BookDef> defs) {
         List<GuideSystemAdapter> adapters = new ArrayList<>();
         for (BookDef def : defs) {
-            var item = ForgeRegistries.ITEMS.getValue(def.itemId());
+            var item = ItemRefs.resolve(def.itemId());
             if (item == null) {
                 GuideTome.LOGGER.debug("Guide Tome: datapack book item '{}' not registered, skipping", def.itemId());
                 continue;

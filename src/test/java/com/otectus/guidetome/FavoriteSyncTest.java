@@ -27,9 +27,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class FavoriteSyncTest {
 
-    private static final ResourceLocation HEURISTIC = new ResourceLocation("guidetome", "heuristic");
+    private static final ResourceLocation HEURISTIC = ResourceLocation.fromNamespaceAndPath("guidetome", "heuristic");
     private static final BookKey KEY =
-            new BookKey(HEURISTIC, new ResourceLocation("mod", "field_guide"));
+            new BookKey(HEURISTIC, ResourceLocation.fromNamespaceAndPath("mod", "field_guide"));
 
     @BeforeAll
     static void bootstrap() {
@@ -41,8 +41,8 @@ class FavoriteSyncTest {
     void packetRoundTripsBothStates() {
         for (boolean favorite : new boolean[]{true, false}) {
             FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
-            SyncFavoritePacket.encode(new SyncFavoritePacket(KEY, favorite), buf);
-            SyncFavoritePacket decoded = SyncFavoritePacket.decode(buf);
+            SyncFavoritePacket.STREAM_CODEC.encode(buf, new SyncFavoritePacket(KEY, favorite));
+            SyncFavoritePacket decoded = SyncFavoritePacket.STREAM_CODEC.decode(buf);
 
             assertEquals(KEY, decoded.key());
             assertEquals(favorite, decoded.favorite());
@@ -55,7 +55,7 @@ class FavoriteSyncTest {
         // The whole point of RT-10: the response to a toggle must not scale with the library. A
         // fixed-size payload is what removes the amplification, so pin that it stays fixed.
         FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
-        SyncFavoritePacket.encode(new SyncFavoritePacket(KEY, true), buf);
+        SyncFavoritePacket.STREAM_CODEC.encode(buf, new SyncFavoritePacket(KEY, true));
         int size = buf.readableBytes();
 
         assertTrue(size < 128, "expected a small fixed payload, was " + size + " bytes");

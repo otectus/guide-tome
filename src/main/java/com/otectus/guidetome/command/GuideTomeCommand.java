@@ -8,15 +8,15 @@ import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.otectus.guidetome.GuideTome;
 import com.otectus.guidetome.api.BookKey;
 import com.otectus.guidetome.api.GuideSystemAdapter;
-import com.otectus.guidetome.api.IGuideTomeData;
 import com.otectus.guidetome.api.GuideTomeAPI;
+import com.otectus.guidetome.api.IGuideTomeData;
 import com.otectus.guidetome.capability.GuideTomeCapabilities;
 import com.otectus.guidetome.event.CapabilityEvents;
 import com.otectus.guidetome.impl.AbsorptionPolicy;
-import com.otectus.guidetome.impl.TomeGrant;
 import com.otectus.guidetome.impl.AbsorptionScan;
 import com.otectus.guidetome.impl.ExcludedRecovery;
 import com.otectus.guidetome.impl.FunctionalItemDetector;
+import com.otectus.guidetome.impl.TomeGrant;
 import com.otectus.guidetome.integration.HeuristicBookAdapter;
 import com.otectus.guidetome.integration.ModTags;
 import com.otectus.guidetome.integration.patchouli.PatchouliGuideAdapter;
@@ -28,42 +28,31 @@ import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.commands.arguments.ResourceLocationArgument;
+import net.minecraft.core.component.DataComponentPatch;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.event.RegisterCommandsEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.registries.ForgeRegistries;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.RegisterCommandsEvent;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.stream.Collectors;
 
 /**
  * The {@code /guidetome} command tree.
- *
- * <p>Every player-scoped subcommand takes an optional target, so a server operator can inspect and
- * repair another player's library from the console — previously all of them called
- * {@code getPlayerOrException()}, which made the entire command tree unusable from a console and
- * offered no way to help a player who could not help themselves (RT-20). Output is localized and
- * paginated for the same reason: a 200-book library printed as raw literals is not a diagnostic.
  */
-@Mod.EventBusSubscriber(modid = GuideTome.MOD_ID)
+@EventBusSubscriber(modid = GuideTome.MOD_ID)
 public final class GuideTomeCommand {
 
-    /** Cap on entries listed by the purge dry run, so a large library cannot flood chat. */
     private static final int PURGE_PREVIEW_LIMIT = 30;
-
-    /** Library entries per page of {@code /guidetome list}. */
     private static final int PAGE_SIZE = 20;
-
-    /** Cap on items listed per namespace by {@code /guidetome debug scan <namespace>}. */
     private static final int SCAN_LIST_LIMIT = 60;
-
-    /** Filename the full scan report is written to, relative to the server directory. */
     private static final String SCAN_REPORT_FILE = "guidetome-scan.txt";
 
     private GuideTomeCommand() {}
@@ -77,10 +66,6 @@ public final class GuideTomeCommand {
         dispatcher.register(Commands.literal("guidetome")
                 .requires(s -> s.hasPermission(2))
 
-                // list [page] | list <target> [page]
-                // The page branch is registered first on purpose: a bare number means a page, and a
-                // name means a player. A player whose name is only digits is still reachable with a
-                // selector such as @a[name="5"].
                 .then(Commands.literal("list")
                         .executes(c -> listBooks(c, self(c), 1))
                         .then(Commands.argument("page", IntegerArgumentType.integer(1))
@@ -118,8 +103,6 @@ public final class GuideTomeCommand {
                         .then(Commands.argument("target", EntityArgument.player())
                                 .executes(c -> purgeExcluded(c, target(c), false))))
 
-                // recover [<target>] | recover confirm [<target>] — the non-destructive twin of
-                // purge, registered in the same shape so the two are learned together.
                 .then(Commands.literal("recover")
                         .executes(c -> recoverExcluded(c, self(c), false))
                         .then(Commands.literal("confirm")
@@ -147,13 +130,6 @@ public final class GuideTomeCommand {
                                                 StringArgumentType.getString(c, "namespace")))))));
     }
 
-    // ---------------------------------------------------------------- target resolution
-
-    /**
-     * The command's own player. Fails with the vanilla "must be a player" error when run from a
-     * console without a target argument — every subcommand that calls this also offers a
-     * {@code <target>} branch, which is the console's route.
-     */
     private static ServerPlayer self(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
         return ctx.getSource().getPlayerOrException();
     }
@@ -166,9 +142,8 @@ public final class GuideTomeCommand {
         return IntegerArgumentType.getInteger(ctx, "page");
     }
 
-    /** Capability accessor that reports a localized failure rather than silently doing nothing. */
     private static IGuideTomeData dataOf(CommandSourceStack src, ServerPlayer player) {
-        IGuideTomeData data = player.getCapability(GuideTomeCapabilities.PLAYER_DATA).orElse(null);
+        IGuideTomeData data = GuideTomeCapabilities.get(player).orElse(null);
         if (data == null) {
             src.sendFailure(Component.translatable("commands.guidetome.no_capability", name(player)));
         }
@@ -179,15 +154,11 @@ public final class GuideTomeCommand {
         return player.getGameProfile().getName();
     }
 
-    // ---------------------------------------------------------------- library inspection
-
     private static int listBooks(CommandContext<CommandSourceStack> ctx, ServerPlayer player, int page) {
         CommandSourceStack src = ctx.getSource();
         IGuideTomeData data = dataOf(src, player);
         if (data == null) return 0;
 
-        // Sorted rather than insertion-ordered: paging is only meaningful over a stable order, and
-        // absorption order is not stable across a re-login.
         List<BookKey> books = new ArrayList<>(data.getBooks());
         books.sort(Comparator.comparing(BookKey::toString));
 
@@ -269,13 +240,6 @@ public final class GuideTomeCommand {
                 ResourceLocationArgument.getId(ctx, "book"));
     }
 
-    // ---------------------------------------------------------------- recovery
-
-    /**
-     * Lists (and, with {@code confirm}, removes) library entries that the current global exclusion
-     * lists would no longer allow to be absorbed. This is the recovery path for a save that absorbed
-     * a functional book before it was hard-excluded; without it the only fix is save editing.
-     */
     private static int purgeExcluded(CommandContext<CommandSourceStack> ctx, ServerPlayer player,
                                      boolean confirmed) {
         CommandSourceStack src = ctx.getSource();
@@ -290,7 +254,6 @@ public final class GuideTomeCommand {
         if (!confirmed) {
             src.sendSuccess(() -> Component.translatable("commands.guidetome.purge.preview",
                     excluded.size(), name(player)).withStyle(ChatFormatting.GOLD), false);
-            // Bounded output: a large library must not flood the chat buffer.
             int shown = Math.min(excluded.size(), PURGE_PREVIEW_LIMIT);
             for (int i = 0; i < shown; i++) {
                 var entry = excluded.get(i);
@@ -307,9 +270,6 @@ public final class GuideTomeCommand {
                     .withStyle(ChatFormatting.GRAY), false);
             return excluded.size();
         }
-        // Remove exactly what was listed rather than re-scanning, so the operator confirms the set
-        // they were shown — minus anything that can be handed back instead. Destroying an item the
-        // player still owns, when giving it back costs nothing, is never the right default.
         List<AbsorptionPolicy.ExcludedEntry> destroyable = new ArrayList<>();
         int recoverable = 0;
         for (AbsorptionPolicy.ExcludedEntry entry : excluded) {
@@ -332,13 +292,6 @@ public final class GuideTomeCommand {
         return removed;
     }
 
-    /**
-     * Lists (and, with {@code confirm}, returns) library entries the current rules would no longer
-     * absorb, handing each retained item back to its owner rather than destroying it.
-     *
-     * <p>This is the fix for a save that absorbed a functional book before 1.0.1's structural safety
-     * existed: the item is still a good item, and {@code purge} would only delete it.
-     */
     private static int recoverExcluded(CommandContext<CommandSourceStack> ctx, ServerPlayer player,
                                        boolean confirmed) {
         CommandSourceStack src = ctx.getSource();
@@ -353,7 +306,6 @@ public final class GuideTomeCommand {
         if (!confirmed) {
             src.sendSuccess(() -> Component.translatable("commands.guidetome.recover.preview",
                     excluded.size(), name(player)).withStyle(ChatFormatting.GOLD), false);
-            // Same bound as the purge preview: a large library must not flood the chat buffer.
             int shown = Math.min(excluded.size(), PURGE_PREVIEW_LIMIT);
             for (int i = 0; i < shown; i++) {
                 var entry = excluded.get(i);
@@ -369,7 +321,6 @@ public final class GuideTomeCommand {
                     .withStyle(ChatFormatting.YELLOW), false);
             return excluded.size();
         }
-        // Recovery delivers to the target player, the owner of the library being repaired.
         ExcludedRecovery.Result result = ExcludedRecovery.recover(player, data, excluded);
         CapabilityEvents.syncTo(player);
         src.sendSuccess(() -> Component.translatable("commands.guidetome.recover.done",
@@ -387,11 +338,6 @@ public final class GuideTomeCommand {
         return result.recovered();
     }
 
-    /**
-     * Clears the extraction exemption from the held stack, letting a book extracted by mistake be
-     * absorbed again. The marker is permanent by design — without this the only remedy was to
-     * destroy the item and re-obtain it, or edit the save.
-     */
     private static int unmarkExtracted(CommandContext<CommandSourceStack> ctx, ServerPlayer player) {
         CommandSourceStack src = ctx.getSource();
         ItemStack held = player.getMainHandItem();
@@ -411,8 +357,6 @@ public final class GuideTomeCommand {
         return 1;
     }
 
-    // ---------------------------------------------------------------- diagnostics
-
     private static int debugDump(CommandContext<CommandSourceStack> ctx) {
         CommandSourceStack src = ctx.getSource();
         var adapters = GuideTomeAPI.allAdapters();
@@ -426,13 +370,6 @@ public final class GuideTomeCommand {
         return 1;
     }
 
-    /**
-     * Sweeps the whole item registry and reports what the current configuration would absorb.
-     *
-     * <p>Every other diagnostic explains an item after the fact; this one answers the question
-     * before a player loses a functional book. The full report goes to a file because the useful
-     * answer for a large pack is hundreds of lines long.
-     */
     private static int debugScan(CommandContext<CommandSourceStack> ctx, String namespace) {
         CommandSourceStack src = ctx.getSource();
         src.sendSuccess(() -> Component.translatable("commands.guidetome.scan.working")
@@ -482,32 +419,25 @@ public final class GuideTomeCommand {
         return report.absorbedCount();
     }
 
-    /** Writes the full report next to the world/server files, reporting the path or the failure. */
     private static void writeReport(CommandSourceStack src, AbsorptionScan.Report report) {
         if (src.getServer() == null) return;
-        Path target = src.getServer().getServerDirectory().toPath().resolve(SCAN_REPORT_FILE);
+        Path target = src.getServer().getServerDirectory().resolve(SCAN_REPORT_FILE);
         try {
             AbsorptionScan.write(report, target);
             src.sendSuccess(() -> Component.translatable("commands.guidetome.scan.written",
                     target.toString()).withStyle(ChatFormatting.GREEN), false);
         } catch (Exception e) {
-            // The chat summary is still useful, so a write failure is reported, not fatal.
             GuideTome.LOGGER.warn("Guide Tome: could not write the scan report to {}", target, e);
             src.sendFailure(Component.translatable("commands.guidetome.scan.write_failed",
                     target.toString()));
         }
     }
 
-    /**
-     * The Patchouli-specific half of {@code debug identify}: which of the two open strategies this
-     * book would take, and with which item. This is the only place the "custom book, opened by
-     * replaying its own item" path is visible from in-game.
-     */
     private static void describePatchouli(CommandSourceStack src, PatchouliGuideAdapter adapter,
                                           ItemStack held) {
         var key = adapter.identify(held);
         if (key.isEmpty()) return;
-        ResourceLocation heldId = ForgeRegistries.ITEMS.getKey(held.getItem());
+        ResourceLocation heldId = BuiltInRegistries.ITEM.getKey(held.getItem());
         boolean generic = PatchouliGuideAdapter.GUIDE_BOOK_ITEM.equals(heldId);
         src.sendSuccess(() -> Component.translatable("commands.guidetome.identify.patchouli.form",
                 generic ? "generic" : "custom"), false);
@@ -516,7 +446,7 @@ public final class GuideTomeCommand {
                 plan.strategy().name()), false);
         ResourceLocation openerId = plan.opener().isEmpty()
                 ? null
-                : ForgeRegistries.ITEMS.getKey(plan.opener().getItem());
+                : BuiltInRegistries.ITEM.getKey(plan.opener().getItem());
         src.sendSuccess(() -> Component.translatable("commands.guidetome.identify.patchouli.opener",
                 openerId == null ? "-" : openerId.toString()), false);
     }
@@ -528,14 +458,22 @@ public final class GuideTomeCommand {
             src.sendFailure(Component.translatable("commands.guidetome.identify.empty_hand", name(player)));
             return 0;
         }
-        ResourceLocation heldId = ForgeRegistries.ITEMS.getKey(held.getItem());
+        ResourceLocation heldId = BuiltInRegistries.ITEM.getKey(held.getItem());
         src.sendSuccess(() -> Component.translatable("commands.guidetome.identify.item",
                 String.valueOf(heldId)).withStyle(ChatFormatting.GOLD), false);
-        var tag = held.getTag();
-        String nbtSummary = tag == null || tag.isEmpty()
+
+        DataComponentPatch patch = held.getComponentsPatch();
+        String componentSummary = patch.isEmpty()
                 ? "none"
-                : tag.getAllKeys().size() + " key(s): " + String.join(",", tag.getAllKeys());
-        src.sendSuccess(() -> Component.translatable("commands.guidetome.identify.nbt", nbtSummary), false);
+                : patch.size() + " component(s): " + patch.entrySet().stream()
+                        .map(e -> {
+                            ResourceLocation id = BuiltInRegistries.DATA_COMPONENT_TYPE.getKey(e.getKey());
+                            String label = id == null ? String.valueOf(e.getKey()) : id.toString();
+                            return e.getValue().isPresent() ? label : "!" + label;
+                        })
+                        .sorted()
+                        .collect(Collectors.joining(","));
+        src.sendSuccess(() -> Component.translatable("commands.guidetome.identify.nbt", componentSummary), false);
         src.sendSuccess(() -> Component.translatable("commands.guidetome.identify.marker",
                 String.valueOf(AbsorptionPolicy.isExtracted(held))), false);
         src.sendSuccess(() -> Component.translatable("commands.guidetome.identify.blocklist_tag",
@@ -546,8 +484,6 @@ public final class GuideTomeCommand {
         AbsorptionPolicy.Decision policy = AbsorptionPolicy.evaluate(held);
         src.sendSuccess(() -> Component.translatable("commands.guidetome.identify.policy",
                 policy.excluded() ? "EXCLUDED (" + policy.reason() + ")" : "ALLOWED"), false);
-        // The detector is asked directly: the policy decision carries no detail, and the detail is
-        // the whole point of this line -- which signal refused the item.
         FunctionalItemDetector.Decision functional = FunctionalItemDetector.evaluate(held);
         src.sendSuccess(() -> Component.translatable("commands.guidetome.identify.functional",
                 String.valueOf(functional.functional()), functional.reason().name(),
@@ -575,8 +511,6 @@ public final class GuideTomeCommand {
                 matched.systemId().toString()), false);
         src.sendSuccess(() -> Component.translatable("commands.guidetome.identify.priority",
                 matched.priority()), false);
-        // Advisory only: a path substring never vetoes absorption, and printing it as if it did
-        // would send a packmaker looking for a rule that is not there.
         FunctionalItemDetector.functionalPathMarker(heldId).ifPresent(marker ->
                 src.sendSuccess(() -> Component.translatable(
                         "commands.guidetome.identify.path_marker", marker)

@@ -39,13 +39,13 @@ class FunctionalSafetyTest {
         Bootstrap.bootStrap();
     }
 
-    private static final ResourceLocation GREEDY = new ResourceLocation("guidetome", "config/greedy");
+    private static final ResourceLocation GREEDY = ResourceLocation.fromNamespaceAndPath("guidetome", "config/greedy");
 
     /** Claims every non-empty stack — the worst case the gate has to survive. */
     private record AlwaysMatchAdapter(ResourceLocation systemId) implements GuideSystemAdapter {
         @Override public int priority() { return 900; }
         @Override public Optional<BookKey> identify(ItemStack stack) {
-            return Optional.of(new BookKey(systemId, new ResourceLocation("test", "matched")));
+            return Optional.of(new BookKey(systemId, ResourceLocation.fromNamespaceAndPath("test", "matched")));
         }
         @Override public void open(BookKey key, Player clientPlayer) { }
     }

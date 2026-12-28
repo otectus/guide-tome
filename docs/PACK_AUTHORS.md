@@ -1,11 +1,12 @@
 # Pack Authors
 
-This guide covers every datapack, resource-pack, recipe, and audit tool available for customizing Guide Tome (`guidetome`) in modpacks and servers.
+This guide covers every datapack, resource-pack, recipe, and audit tool available for customizing Guide Tome (`guidetome`) on **Minecraft 1.21.1 NeoForge**.
 
-- **Minecraft `pack_format`:** `15` (`forge:resource_pack_format: 15`, `forge:data_pack_format: 10`).
+- **Pack formats:** Resource `pack_format: 34`, Data `neoforge:data_pack_format: 48`.
+- **1.21.1 singular datapack folders:** Item tags live under `tags/item/` (including `data/curios/tags/item/`) and recipes live under `recipe/`.
 - **Live reload:** Datapack book definitions, item tags, recipes, and `guidetome-common.toml` all apply live on `/reload` or config reload without requiring a restart.
 
-> **Note on authoring custom guide pages:** Guide Tome does **not** define its own book-page or chapter JSON format; it acts as a virtual library for manuals provided by other mods. To author your own multi-chapter in-game guide book in JSON, create a **Patchouli** book under `data/<namespace>/patchouli_books/` — Guide Tome automatically detects and opens every Patchouli book (both `patchouli:guide_book` items and custom `dont_generate_book` items).
+> **Authoring custom guide pages:** Guide Tome does **not** define its own book-page JSON format; it consolidates manuals provided by other mods. To author custom in-game documentation, create a **Patchouli**, **GuideME**, or **Modonomicon** book — Guide Tome automatically detects and opens all three frameworks.
 
 ---
 
@@ -47,14 +48,14 @@ Each file registers a priority-`100` `ItemBasedAdapter` on the server and **sync
 
 ## Item tags
 
-Two append-friendly item tags (`"replace": false`) control override behavior:
+Two append-friendly item tags (`"replace": false`) control override behavior (note singular `tags/item/`):
 
-- **`#guidetome:guide_books`** (`data/guidetome/tags/items/guide_books.json`) — Positive opt-in (priority `50`). Forces absorption for legitimate guides skipped by the heuristic catch-all (for example, a guide whose registry path contains `rune` or lacks a book keyword). **Cannot** override structural functional-item safety (`FunctionalItemDetector`), global exclusions, or `#guidetome:absorb_blocklist`.
-- **`#guidetome:absorb_blocklist`** (`data/guidetome/tags/items/absorb_blocklist.json`) — Hard opt-out evaluated before all adapters (Patchouli, datapacks, config, `#guidetome:guide_books`, heuristic, and deliberate crafting).
+- **`#guidetome:guide_books`** (`data/guidetome/tags/item/guide_books.json`) — Positive opt-in (priority `50`). Forces absorption for legitimate guides skipped by the heuristic catch-all (for example, a guide whose registry path contains `rune` or lacks a book keyword). **Cannot** override structural functional-item safety (`FunctionalItemDetector`), global exclusions, or `#guidetome:absorb_blocklist`.
+- **`#guidetome:absorb_blocklist`** (`data/guidetome/tags/item/absorb_blocklist.json`) — Hard opt-out evaluated before all adapters (Patchouli, GuideME, Modonomicon, datapacks, config, `#guidetome:guide_books`, heuristic, and deliberate crafting).
 
 ### Example: allow a mis-named guide book
 
-`data/guidetome/tags/items/guide_books.json`:
+`data/guidetome/tags/item/guide_books.json`:
 
 ```json
 {
@@ -67,7 +68,7 @@ Two append-friendly item tags (`"replace": false`) control override behavior:
 
 ### Example: block Enchanted Books from crafting absorption and protect a modded item
 
-`data/guidetome/tags/items/absorb_blocklist.json`:
+`data/guidetome/tags/item/absorb_blocklist.json`:
 
 ```json
 {
@@ -83,7 +84,7 @@ Two append-friendly item tags (`"replace": false`) control override behavior:
 
 ## Curios slot customization
 
-When Curios is installed, the wearable `guide_tome` slot is defined purely in data and assets so packs can retexture, reorder, or disable it.
+When Curios (`9.x+1.21.1`) is installed, the wearable `guide_tome` slot is defined purely in data and assets so packs can retexture, reorder, or disable it.
 
 ### Slot definition (`data/guidetome/curios/slots/guide_tome.json`)
 
@@ -106,7 +107,7 @@ When Curios is installed, the wearable `guide_tome` slot is defined purely in da
 }
 ```
 
-### Slot item tag (`data/curios/tags/items/guide_tome.json`)
+### Slot item tag (`data/curios/tags/item/guide_tome.json`)
 
 ```json
 {
@@ -118,13 +119,13 @@ When Curios is installed, the wearable `guide_tome` slot is defined purely in da
 > **Slot notes:**
 > - Set `"size": 0` in an overriding `data/guidetome/curios/slots/guide_tome.json` (or remove `"guide_tome"` from `player.json`) to hide the dedicated Curios slot in a pack.
 > - Changing `"drop_rule"` in JSON alone will **not** make an equipped Guide Tome drop on death, because `GuideTomeCurio#getDropRule` also returns `ALWAYS_KEEP` on the item itself.
-> - **Resource packs:** The slot icon texture lives at `assets/guidetome/textures/slot/empty_guide_tome_slot.png` (16×16). If retexturing the library window (`assets/guidetome/textures/gui/guide_tome.png`), keep the image dimensions strictly **256×256** (`blitNineSliced` in Minecraft 1.20.1 assumes a 256×256 sprite sheet).
+> - **Resource packs:** The slot icon texture lives at `assets/guidetome/textures/slot/empty_guide_tome_slot.png` (16×16). If retexturing the library window (`assets/guidetome/textures/gui/guide_tome.png`), keep the image dimensions strictly **256×256** (`TomeSprites` uses a 256×256 sprite sheet with symmetric nine-slice helpers).
 
 ---
 
 ## Disabling or overriding the crafting recipe
 
-The tome-plus-books filing recipe lives at `data/guidetome/recipes/tome_absorb.json`:
+The tome-plus-books filing recipe lives at `data/guidetome/recipe/tome_absorb.json`:
 
 ```json
 {
@@ -133,15 +134,15 @@ The tome-plus-books filing recipe lives at `data/guidetome/recipes/tome_absorb.j
 }
 ```
 
-You can disable it either by setting `absorption.absorbViaCrafting = false` in `config/guidetome-common.toml`, or by overriding `data/guidetome/recipes/tome_absorb.json` with a `forge:false` condition:
+You can disable it either by setting `absorption.absorbViaCrafting = false` in `config/guidetome-common.toml`, or by overriding `data/guidetome/recipe/tome_absorb.json` with a `neoforge:false` condition:
 
 ```json
 {
   "type": "guidetome:tome_absorb",
   "category": "misc",
-  "conditions": [
+  "neoforge:conditions": [
     {
-      "type": "forge:false"
+      "type": "neoforge:false"
     }
   ]
 }
@@ -157,21 +158,18 @@ Before shipping a modpack, verify exactly what Guide Tome will and will not abso
 2. Open **`guidetome-scan.txt`** in the server/instance directory and inspect the **Would be absorbed** section mod by mod.
 3. Add any functional gear, spell items, or progression tomes to `absorbExclusionItems` / `absorbExclusionMods` (in `config/guidetome-common.toml`) or `#guidetome:absorb_blocklist`.
 4. Check **Heuristic rejected** in `guidetome-scan.txt` for legitimate manuals suppressed by a path substring (like `rune` or `skill`) and add them to `data/<ns>/guidetome/books/*.json` or `#guidetome:guide_books`.
-5. Use `/guidetome debug identify` while holding a specific item to inspect its exact tags, NBT, functional verdict, adapter match, and Patchouli open strategy.
+5. Use `/guidetome debug identify` while holding a specific item to inspect its exact tags, patched data components, functional verdict, adapter match, and Patchouli open strategy.
 6. Run `/reload` (for datapacks/tags) or save the config (for TOML edits) and re-run `/guidetome debug scan <namespace>` to confirm changes immediately.
 
 ---
 
-## World upgrades and mod removal
+## Temporarily removing optional mods & uninstalling Guide Tome
 
-### Upgrading existing worlds
+### Temporarily removing a guidebook mod
 
-- **From `0.9.x` / `1.0.x` → `1.0.3`:** Fully compatible — network protocol remains `6`, public API remains `4`, and saves/datapacks require no migration.
-- **Upgrading from pre-`1.0.1` worlds:** If players absorbed functional books (such as Iron's Spells scrolls or newly excluded tomes) before `1.0.1`'s structural safety layer was added, run `/guidetome recover <target>` and `/guidetome recover confirm <target>` to hand those retained items back as physical, extraction-marked stacks.
-- **Upgrading from pre-`1.0.2` configs:** If an old `guidetome-common.toml` still sets `absorbWholeStack = true`, Guide Tome ignores it and safely conserves extra copies.
-- **Upgrading from pre-`0.6.0` configs:** `showUnlockToast` moved to `config/guidetome-client.toml`. If an old common config had `showUnlockToast = false`, toasts remain off until both files are `true`.
+If an optional guidebook mod is temporarily removed from a pack, Guide Tome keeps the book entry and **preserves the raw serialized NBT of its retained stack** (`unparsedBookStacks`) across saves, clones, and restarts rather than silently deleting it. Reinstalling the guidebook mod allows the stack and its 1.21.1 data components to parse cleanly again on load.
 
 ### Removing Guide Tome from an existing world
 
 - Before uninstalling, have players click **Extract** on any vanilla written books, books and quills, enchanted books, or unique manuals they want to keep as physical items.
-- Once removed, Forge safely drops the unknown `guidetome:guide_tome` item and ignores the player capability tag without breaking the world save.
+- Once removed, NeoForge safely drops the unknown `guidetome:guide_tome` item and ignores the `guidetome:player_data` attachment without corrupting the world save.

@@ -31,9 +31,9 @@ class HeuristicBookAdapterTest {
 
     private static HeuristicBookAdapter adapter() {
         return new HeuristicBookAdapter(
-                new ResourceLocation("guidetome", "heuristic"),
+                ResourceLocation.fromNamespaceAndPath("guidetome", "heuristic"),
                 List.of("book", "tome", "guide", "codex"),
-                Set.of(new ResourceLocation("examplemod", "blocked_tome")),
+                Set.of(ResourceLocation.fromNamespaceAndPath("examplemod", "blocked_tome")),
                 Set.of("scriptor"));
     }
 
@@ -45,16 +45,16 @@ class HeuristicBookAdapterTest {
     @Test
     void blocklistedNamespaceIsRejected() {
         Optional<BookKey> result = adapter().classify(
-                new ResourceLocation("scriptor", "ancient_tome"), plainStack());
+                ResourceLocation.fromNamespaceAndPath("scriptor", "ancient_tome"), plainStack());
         assertTrue(result.isEmpty(), "Scriptor namespace should be blocked");
     }
 
     @Test
     void unknownGuideBookIsClassified() {
-        ResourceLocation id = new ResourceLocation("examplemod", "field_guide");
+        ResourceLocation id = ResourceLocation.fromNamespaceAndPath("examplemod", "field_guide");
         Optional<BookKey> result = adapter().classify(id, plainStack());
         assertTrue(result.isPresent(), "A keyword item from an unblocked namespace should classify");
-        assertEquals(new ResourceLocation("guidetome", "heuristic"), result.get().systemId());
+        assertEquals(ResourceLocation.fromNamespaceAndPath("guidetome", "heuristic"), result.get().systemId());
         assertEquals(id, result.get().bookId());
     }
 
@@ -62,7 +62,7 @@ class HeuristicBookAdapterTest {
     void functionalKeywordItemIsRejected() {
         // Path contains both a keyword ("tome") and a functional marker ("spell").
         Optional<BookKey> result = adapter().classify(
-                new ResourceLocation("examplemod", "spell_tome"), plainStack());
+                ResourceLocation.fromNamespaceAndPath("examplemod", "spell_tome"), plainStack());
         assertTrue(result.isEmpty(), "looksFunctional should reject a spell tome before the keyword loop");
     }
 
@@ -71,7 +71,7 @@ class HeuristicBookAdapterTest {
         for (String path : List.of("leveling_book", "experience_tome", "xp_book",
                 "summon_book", "necromancer_grimoire", "skill_book")) {
             Optional<BookKey> result = adapter().classify(
-                    new ResourceLocation("examplemod", path), plainStack());
+                    ResourceLocation.fromNamespaceAndPath("examplemod", path), plainStack());
             assertTrue(result.isEmpty(), path);
         }
     }
@@ -79,34 +79,36 @@ class HeuristicBookAdapterTest {
     @Test
     void itemBlocklistIsRejected() {
         Optional<BookKey> result = adapter().classify(
-                new ResourceLocation("examplemod", "blocked_tome"), plainStack());
+                ResourceLocation.fromNamespaceAndPath("examplemod", "blocked_tome"), plainStack());
         assertTrue(result.isEmpty(), "An item-blocklisted id should be rejected");
     }
 
     @Test
     void enchantedKeywordItemIsRejected() {
         ItemStack enchanted = new ItemStack(Items.DIAMOND_SWORD);
-        enchanted.enchant(net.minecraft.world.item.enchantment.Enchantments.SHARPNESS, 1);
+        enchanted.enchant(TestFixtures.enchantment(net.minecraft.world.item.enchantment.Enchantments.SHARPNESS), 1);
         Optional<BookKey> result = adapter().classify(
-                new ResourceLocation("examplemod", "guide"), enchanted);
+                ResourceLocation.fromNamespaceAndPath("examplemod", "guide"), enchanted);
         assertTrue(result.isEmpty(), "An enchanted (functional) stack should be rejected even with a keyword id");
     }
 
     @Test
     void meaningfulNbtKeywordItemIsRejected() {
         ItemStack stateful = plainStack();
-        stateful.getOrCreateTag().putString("spell_data", "fireball");
+        TestFixtures.putCustomData(stateful, tag -> tag.putString("spell_data", "fireball"));
         Optional<BookKey> result = adapter().classify(
-                new ResourceLocation("examplemod", "ancient_tome"), stateful);
-        assertTrue(result.isEmpty(), "An NBT-bearing functional item must not be guessed to be documentation");
+                ResourceLocation.fromNamespaceAndPath("examplemod", "ancient_tome"), stateful);
+        assertTrue(result.isEmpty(), "A stateful component-bearing item must not be guessed to be documentation");
     }
 
     @Test
-    void cosmeticNbtDoesNotBlockGuide() {
+    void cosmeticComponentsAndCustomDataDoNotBlockGuide() {
         ItemStack cosmetic = plainStack();
-        cosmetic.getOrCreateTag().putInt("HideFlags", 1);
+        TestFixtures.putCustomData(cosmetic, tag -> tag.putInt("HideFlags", 1));
+        cosmetic.set(net.minecraft.core.component.DataComponents.CUSTOM_NAME,
+                net.minecraft.network.chat.Component.literal("Field Guide"));
         Optional<BookKey> result = adapter().classify(
-                new ResourceLocation("examplemod", "field_guide"), cosmetic);
-        assertTrue(result.isPresent(), "Known benign NBT should not suppress a documentation match");
+                ResourceLocation.fromNamespaceAndPath("examplemod", "field_guide"), cosmetic);
+        assertTrue(result.isPresent(), "Known benign components/custom_data should not suppress a documentation match");
     }
 }

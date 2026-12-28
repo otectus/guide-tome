@@ -1,0 +1,29 @@
+{
+  "replace": false,
+  "values": [
+    "apotheosis:boots_tome",
+    "apotheosis:bow_tome",
+    "apotheosis:chestplate_tome",
+    "apotheosis:helmet_tome",
+    "apotheosis:leggings_tome",
+    "apotheosis:fishing_tome",
+    "apotheosis:other_tome",
+    "apotheosis:pickaxe_tome",
+    "apotheosis:weapon_tome",
+    "apotheosis:scrap_tome",
+    "apotheosis:improved_scrap_tome",
+    "apotheosis:extraction_tome",
+    "apothic_enchanting:boots_tome",
+    "apothic_enchanting:bow_tome",
+    "apothic_enchanting:chestplate_tome",
+    "apothic_enchanting:helmet_tome",
+    "apothic_enchanting:leggings_tome",
+    "apothic_enchanting:fishing_tome",
+    "apothic_enchanting:other_tome",
+    "apothic_enchanting:pickaxe_tome",
+    "apothic_enchanting:weapon_tome",
+    "apothic_enchanting:scrap_tome",
+    "apothic_enchanting:improved_scrap_tome",
+    "apothic_enchanting:extraction_tome"
+  ]
+}

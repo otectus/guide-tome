@@ -2,18 +2,59 @@
 
 All notable changes to Guide Tome are documented here. Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this project uses [Semantic Versioning](https://semver.org/).
 
-## [1.0.4] - 2026-12-23
+## [1.0.4] - 2026-12-26 (NeoForge 1.21.1 & Forge 1.20.1 Parity Release)
 
-**Compatibility.** Network protocol stays `6`, public API stays `4`, and saves/datapacks/configs are unchanged.
+Cross-platform **1.0.4** release bringing the initial **Minecraft 1.21.1 NeoForge** variant (`guidetome-neoforge-1.21.1-1.0.4.jar`) alongside **Minecraft 1.20.1 Forge** (`guidetome-forge-1.20.1-1.0.4.jar`) at full functional, visual, and safety parity.
 
-### Fixed
+**Requirements & compatibility (NeoForge 1.21.1).** Requires Minecraft `1.21.1`, NeoForge `21.1.150+` (verified on `21.1.150`, `21.1.250`, and `21.1.268`), and Java `21`. Network protocol is `6` (`CustomPacketPayload` on `guidetome:*`) and public API version is `4`. Use the same Guide Tome version on both client and server. All third-party integrations remain strictly optional; Guide Tome runs completely standalone with zero required dependencies.
 
-- **Dedicated-server classload isolation in `UseSimulator`:** Replaced `Minecraft.getInstance().player != player` in `UseSimulator#simulateClientUse` with common `Player#isLocalPlayer()` and removed the `net.minecraft.client.Minecraft` import. Because server-side paths (`simulateServerUse`, `isVirtual`) live on `UseSimulator`, loading the class on a dedicated server previously risked resolving client-only `Minecraft` symbols.
-- **Magic NPCs School Tome (`magicnpcs:school_tome`) is hard-protected from absorption:** Added `magicnpcs:school_tome` to both the built-in global `absorbExclusionItems` defaults and the default heuristic `bookBlocklist` (unioned into existing configs on load), so this functional NPC-interaction item stays physical instead of being absorbed by the `tome` keyword.
+### Highlights
 
-### Internal
+- **Full feature parity with Forge 1.20.1** — automatic absorption (pickup, crafting/smelting
+  end-of-tick scan, container close, login sweep, staggered periodic sweep), deliberate 2×2/3×3
+  tome-plus-books crafting (including vanilla books and previously extracted copies), sneak-use
+  offhand reabsorption, searchable/favoritable textured 300×214 library GUI, Copy & Extract with
+  persistent exemption markers, per-player **Absorb: On / Off** pause, soulbound death recovery,
+  Curios wearable `guide_tome` slot, datapack books, full `/guidetome` operator command suite, and
+  dedicated-server bytecode isolation.
+- **Native Minecraft 1.21.1 & NeoForge architecture** — migrated item markers to native
+  `DataComponentType`s (`guidetome:extracted`, `guidetome:virtual`), player storage to a NeoForge
+  `AttachmentType` (`guidetome:player_data`, `copyOnDeath()`), networking to structured
+  `CustomPacketPayload` + `RegistryFriendlyByteBuf` codecs, datapacks to 1.21.1 singular folders
+  (`recipe/`, `tags/item/`, `data/curios/tags/item/`), and registered NeoForge's built-in in-game
+  **Mods → Config** screen (`ConfigurationScreen`).
+- **Expanded 1.21.1 guidebook support** — added zero-dependency, component-aware adapters for
+  **GuideME** (`guideme:guide_id`, including Applied Energistics 2's craftable `ae2:guide` under
+  one deduplicated key) and **Modonomicon** (`modonomicon:book_id`, including default-instance
+  fallback and Occultism's *Dictionary of Spirits*), explicit support for **Ars Nouveau's**
+  `worn_notebook` both with and without Patchouli, direct client opening for **MCA Reborn**
+  `ExtendedWrittenBookItem` books (`ExtendedBookScreen`), and updated **Patchouli** reflection for
+  the 1.21.1 `patchouli:book` data component (generic and custom-item books including Immersive
+  Brewing, Immersive Smithing, and Immersive Jewelry).
+- **Updated cross-platform safety & data integrity** — protected all 12 **Apothic Enchanting**
+  (`apothic_enchanting:*`) tomes and their 4 `dev.shadowsoffire.apothic_enchanting.objects.*` class
+  hierarchies alongside legacy `apotheosis:*`, extended **Iron's Spells 'n Spellbooks** detection to
+  include `ISpellbook`, hard-protected `magicnpcs:school_tome`, excluded **RPG Lore**
+  (`rpg_lore:lore_book`, `rpg_lore:lore_codex`) so collected lore is never conflated with guidebooks,
+  blocked **Occultism** functional spirit books (`book_of_binding_*`, `book_of_calling_*`,
+  `taboo_book`) from the heuristic while supporting `occultism:dictionary_of_spirits`, prevented
+  blank componentless Patchouli/GuideME/Modonomicon templates from falling through to the heuristic,
+  preserved retained stack NBT losslessly when optional guidebook mods are temporarily uninstalled,
+  and guarded against mid-craft config-reload recipe duplication.
 
-- **Bytecode isolation regression test (`ServerSideIsolationTest`):** Asserts that all compiled classes outside `com.otectus.guidetome.client` contain zero references to `net/minecraft/client/`.
+### Platform & pack-author notes
+
+- **Datapack folders are singular in 1.21.1:** move custom overrides to
+  `data/guidetome/tags/item/`, `data/curios/tags/item/`, and `data/guidetome/recipe/tome_absorb.json`
+  (use `"type": "neoforge:false"` when disabling the recipe via datapack condition).
+- **Removed unavailable 1.20.1-only integration:** Better Animals Plus has no 1.21.1 NeoForge
+  release and is omitted; Tinkers' Construct remains runtime-gated on `tconstruct` and registered item
+  existence for community 1.21.1 builds.
+- **Legacy extracted stacks:** stacks carrying legacy `minecraft:custom_data` `"guidetome:extracted"`
+  are still recognized as exempt and cleaned automatically by explicit reabsorption and
+  `/guidetome unmark`.
+
+---
 
 ## [1.0.2] - 2026-09-19
 

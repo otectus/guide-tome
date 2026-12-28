@@ -34,8 +34,8 @@ class AdapterRegistryTest {
     @Test
     void higherPriorityAdapterIsProbedFirst() {
         AdapterRegistry reg = AdapterRegistry.get();
-        ResourceLocation low = new ResourceLocation("guidetome_test", "low_prio");
-        ResourceLocation high = new ResourceLocation("guidetome_test", "high_prio");
+        ResourceLocation low = ResourceLocation.fromNamespaceAndPath("guidetome_test", "low_prio");
+        ResourceLocation high = ResourceLocation.fromNamespaceAndPath("guidetome_test", "high_prio");
 
         // Register low first; priority (not registration order) must determine precedence.
         reg.registerAdapter(new FakeAdapter(low, 0));

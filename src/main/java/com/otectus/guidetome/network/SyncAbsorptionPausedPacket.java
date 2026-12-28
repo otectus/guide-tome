@@ -1,33 +1,24 @@
 package com.otectus.guidetome.network;
 
-import com.otectus.guidetome.client.ClientDataCache;
-import net.minecraft.network.FriendlyByteBuf;
-import net.minecraftforge.network.NetworkEvent;
-
-import java.util.function.Supplier;
+import com.otectus.guidetome.GuideTome;
+import io.netty.buffer.ByteBuf;
+import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 
 /**
  * Server-to-client authoritative state of the absorption pause flag.
- *
- * <p>Narrow by design, for the reason {@link SyncFavoritePacket} documents: answering a one-bit
- * change with a full {@code GuideTomeData.serializeNBT()} — every book key and every retained
- * {@code ItemStack} — turns a cheap request into an expensive response.
- *
- * <p>Sent for rejected requests too, because the client flips optimistically for instant feedback.
  */
-public record SyncAbsorptionPausedPacket(boolean paused) {
+public record SyncAbsorptionPausedPacket(boolean paused) implements CustomPacketPayload {
 
-    public static void encode(SyncAbsorptionPausedPacket msg, FriendlyByteBuf buf) {
-        buf.writeBoolean(msg.paused);
-    }
+    public static final Type<SyncAbsorptionPausedPacket> TYPE =
+            new Type<>(GuideTome.id("sync_absorption_paused"));
 
-    public static SyncAbsorptionPausedPacket decode(FriendlyByteBuf buf) {
-        return new SyncAbsorptionPausedPacket(buf.readBoolean());
-    }
+    public static final StreamCodec<ByteBuf, SyncAbsorptionPausedPacket> STREAM_CODEC =
+            ByteBufCodecs.BOOL.map(SyncAbsorptionPausedPacket::new, SyncAbsorptionPausedPacket::paused);
 
-    public static void handle(SyncAbsorptionPausedPacket msg, Supplier<NetworkEvent.Context> ctx) {
-        // Registered via consumerMainThread, so this already runs on the client thread and is
-        // marked handled by Forge — same contract as the other PLAY_TO_CLIENT packets.
-        ClientDataCache.acceptAbsorptionPaused(msg.paused);
+    @Override
+    public Type<? extends CustomPacketPayload> type() {
+        return TYPE;
     }
 }

@@ -1,20 +1,22 @@
 package com.otectus.guidetome.network;
 
+import com.otectus.guidetome.GuideTome;
 import com.otectus.guidetome.integration.datapack.BookDef;
 import com.otectus.guidetome.integration.datapack.DatapackBookManager;
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraftforge.network.NetworkEvent;
+import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.function.Supplier;
 
 /**
  * Server-to-client sync of datapack-defined book definitions, so clients on a dedicated server
  * register the same single-item adapters and can display/open those books from the tome.
  */
-public record SyncBookDefsPacket(List<BookDef> defs) {
+public record SyncBookDefsPacket(List<BookDef> defs) implements CustomPacketPayload {
 
     /**
      * Hard ceiling on definitions in one packet. Far above any realistic pack (a large modpack
@@ -26,10 +28,18 @@ public record SyncBookDefsPacket(List<BookDef> defs) {
     /** Ceiling on the optional display name, so a hostile packet cannot ship megabyte strings. */
     public static final int MAX_NAME_LENGTH = 256;
 
+    public static final Type<SyncBookDefsPacket> TYPE =
+            new Type<>(GuideTome.id("sync_book_defs"));
+
+    public static final StreamCodec<FriendlyByteBuf, SyncBookDefsPacket> STREAM_CODEC =
+            StreamCodec.of(
+                    (buf, msg) -> encode(msg, buf),
+                    SyncBookDefsPacket::decode);
+
     public static void encode(SyncBookDefsPacket msg, FriendlyByteBuf buf) {
         int count = Math.min(msg.defs.size(), MAX_DEFS);
         if (count < msg.defs.size()) {
-            com.otectus.guidetome.GuideTome.LOGGER.warn(
+            GuideTome.LOGGER.warn(
                     "Guide Tome: {} datapack book definitions exceed the {} sync limit; {} will not be sent",
                     msg.defs.size(), MAX_DEFS, msg.defs.size() - count);
         }
@@ -63,8 +73,12 @@ public record SyncBookDefsPacket(List<BookDef> defs) {
         return new SyncBookDefsPacket(defs);
     }
 
-    public static void handle(SyncBookDefsPacket msg, Supplier<NetworkEvent.Context> ctx) {
-        // consumerMainThread: already on the client thread.
+    public static void handle(SyncBookDefsPacket msg, IPayloadContext context) {
         DatapackBookManager.applyDefs(msg.defs);
+    }
+
+    @Override
+    public Type<? extends CustomPacketPayload> type() {
+        return TYPE;
     }
 }

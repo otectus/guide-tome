@@ -2,11 +2,11 @@ package com.otectus.guidetome;
 
 import com.otectus.guidetome.impl.ItemRefs;
 import net.minecraft.SharedConstants;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraftforge.registries.ForgeRegistries;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -29,7 +29,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class ItemRefsTest {
 
     private static final ResourceLocation MISSING =
-            new ResourceLocation("nonexistentmod", "nonexistent_book");
+            ResourceLocation.fromNamespaceAndPath("nonexistentmod", "nonexistent_book");
 
     @BeforeAll
     static void bootstrap() {
@@ -38,11 +38,11 @@ class ItemRefsTest {
     }
 
     @Test
-    void forgeRegistryReturnsAirNotNullForUnknownIds() {
-        assertNotNull(ForgeRegistries.ITEMS.getValue(MISSING),
-                "Forge's item registry is defaulted; getValue must never be null-checked");
-        assertSame(Items.AIR, ForgeRegistries.ITEMS.getValue(MISSING));
-        assertFalse(ForgeRegistries.ITEMS.containsKey(MISSING));
+    void itemRegistryReturnsAirNotNullForUnknownIds() {
+        assertNotNull(BuiltInRegistries.ITEM.get(MISSING),
+                "BuiltInRegistries.ITEM is defaulted; get() must never be null-checked");
+        assertSame(Items.AIR, BuiltInRegistries.ITEM.get(MISSING));
+        assertFalse(BuiltInRegistries.ITEM.containsKey(MISSING));
     }
 
     @Test
@@ -54,16 +54,16 @@ class ItemRefsTest {
 
     @Test
     void resolveReturnsTheItemForARegisteredId() {
-        assertSame(Items.BOOK, ItemRefs.resolve(new ResourceLocation("minecraft", "book")));
-        assertTrue(ItemRefs.exists(new ResourceLocation("minecraft", "book")));
+        assertSame(Items.BOOK, ItemRefs.resolve(ResourceLocation.fromNamespaceAndPath("minecraft", "book")));
+        assertTrue(ItemRefs.exists(ResourceLocation.fromNamespaceAndPath("minecraft", "book")));
     }
 
     @Test
     void airIsStillResolvableWhenExplicitlyRequested() {
         // minecraft:air *is* registered, so asking for it by name must still work — the fix must
         // not turn a legitimate air lookup into "unregistered".
-        assertSame(Items.AIR, ItemRefs.resolve(new ResourceLocation("minecraft", "air")));
-        assertTrue(ItemRefs.exists(new ResourceLocation("minecraft", "air")));
+        assertSame(Items.AIR, ItemRefs.resolve(ResourceLocation.fromNamespaceAndPath("minecraft", "air")));
+        assertTrue(ItemRefs.exists(ResourceLocation.fromNamespaceAndPath("minecraft", "air")));
     }
 
     @Test
@@ -72,7 +72,7 @@ class ItemRefsTest {
         assertTrue(stack.isEmpty());
         assertSame(ItemStack.EMPTY, stack);
 
-        ItemStack real = ItemRefs.stackOf(new ResourceLocation("minecraft", "book"));
+        ItemStack real = ItemRefs.stackOf(ResourceLocation.fromNamespaceAndPath("minecraft", "book"));
         assertEquals(Items.BOOK, real.getItem());
         assertEquals(1, real.getCount());
     }
@@ -80,7 +80,7 @@ class ItemRefsTest {
     @Test
     void openerForPrefersTheRetainedStackAndFailsClosedOtherwise() {
         ItemStack retained = new ItemStack(Items.WRITTEN_BOOK);
-        retained.getOrCreateTag().putString("example:book_id", "chapter_two");
+        TestFixtures.putCustomData(retained, tag -> tag.putString("example:book_id", "chapter_two"));
 
         assertSame(retained, ItemRefs.openerFor(MISSING, retained),
                 "a surviving retained stack must be replayed even when the id is unknown");
@@ -88,6 +88,6 @@ class ItemRefsTest {
                 "no retained stack and no registered item must yield EMPTY so callers can fail closed");
         assertTrue(ItemRefs.openerFor(MISSING, null).isEmpty());
         assertEquals(Items.BOOK,
-                ItemRefs.openerFor(new ResourceLocation("minecraft", "book"), ItemStack.EMPTY).getItem());
+                ItemRefs.openerFor(ResourceLocation.fromNamespaceAndPath("minecraft", "book"), ItemStack.EMPTY).getItem());
     }
 }

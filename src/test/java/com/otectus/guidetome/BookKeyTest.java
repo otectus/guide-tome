@@ -26,8 +26,8 @@ class BookKeyTest {
     @Test
     void nbtRoundTripPreservesIdentity() {
         BookKey original = new BookKey(
-                new ResourceLocation("guidetome", "patchouli"),
-                new ResourceLocation("botania", "lexicon"));
+                ResourceLocation.fromNamespaceAndPath("guidetome", "patchouli"),
+                ResourceLocation.fromNamespaceAndPath("botania", "lexicon"));
         CompoundTag tag = original.toNbt();
         BookKey parsed = BookKey.fromNbt(tag).orElseThrow();
         assertEquals(original, parsed);
@@ -59,27 +59,27 @@ class BookKeyTest {
     @Test
     void equalsDistinguishesSystems() {
         BookKey a = new BookKey(
-                new ResourceLocation("guidetome", "patchouli"),
-                new ResourceLocation("mod", "book"));
+                ResourceLocation.fromNamespaceAndPath("guidetome", "patchouli"),
+                ResourceLocation.fromNamespaceAndPath("mod", "book"));
         BookKey b = new BookKey(
-                new ResourceLocation("guidetome", "custom"),
-                new ResourceLocation("mod", "book"));
+                ResourceLocation.fromNamespaceAndPath("guidetome", "custom"),
+                ResourceLocation.fromNamespaceAndPath("mod", "book"));
         assertNotEquals(a, b);
     }
 
     @Test
     void toStringIsStable() {
         BookKey key = new BookKey(
-                new ResourceLocation("guidetome", "patchouli"),
-                new ResourceLocation("ars_nouveau", "worn_notebook"));
+                ResourceLocation.fromNamespaceAndPath("guidetome", "patchouli"),
+                ResourceLocation.fromNamespaceAndPath("ars_nouveau", "worn_notebook"));
         assertEquals("guidetome:patchouli::ars_nouveau:worn_notebook", key.toString());
     }
 
     @Test
     void nullArgumentsRejected() {
         assertThrows(NullPointerException.class,
-                () -> new BookKey(null, new ResourceLocation("x", "y")));
+                () -> new BookKey(null, ResourceLocation.fromNamespaceAndPath("x", "y")));
         assertThrows(NullPointerException.class,
-                () -> new BookKey(new ResourceLocation("x", "y"), null));
+                () -> new BookKey(ResourceLocation.fromNamespaceAndPath("x", "y"), null));
     }
 }

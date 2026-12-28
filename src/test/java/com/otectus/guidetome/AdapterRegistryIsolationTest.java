@@ -38,17 +38,17 @@ class AdapterRegistryIsolationTest {
      * left exactly as it was found. Gradle runs all test classes in one JVM.
      */
     private static final List<ResourceLocation> REGISTERED = List.of(
-            new ResourceLocation("guidetome", "config/exploding"),
-            new ResourceLocation("guidetome", "config/working"),
-            new ResourceLocation("guidetome", "config/first"),
-            new ResourceLocation("guidetome", "config/second"),
-            new ResourceLocation("guidetome", AdapterRegistry.HEURISTIC_PATH),
-            new ResourceLocation("guidetome", "tinkers/materials_and_you"),
-            new ResourceLocation("guidetome", "datapack/pack/manual"),
-            new ResourceLocation("somemod", "config/guides"),
-            new ResourceLocation("somemod", AdapterRegistry.HEURISTIC_PATH),
-            new ResourceLocation("guidetome", "config/contested"),
-            new ResourceLocation("somemod", "contested_imc"));
+            ResourceLocation.fromNamespaceAndPath("guidetome", "config/exploding"),
+            ResourceLocation.fromNamespaceAndPath("guidetome", "config/working"),
+            ResourceLocation.fromNamespaceAndPath("guidetome", "config/first"),
+            ResourceLocation.fromNamespaceAndPath("guidetome", "config/second"),
+            ResourceLocation.fromNamespaceAndPath("guidetome", AdapterRegistry.HEURISTIC_PATH),
+            ResourceLocation.fromNamespaceAndPath("guidetome", "tinkers/materials_and_you"),
+            ResourceLocation.fromNamespaceAndPath("guidetome", "datapack/pack/manual"),
+            ResourceLocation.fromNamespaceAndPath("somemod", "config/guides"),
+            ResourceLocation.fromNamespaceAndPath("somemod", AdapterRegistry.HEURISTIC_PATH),
+            ResourceLocation.fromNamespaceAndPath("guidetome", "config/contested"),
+            ResourceLocation.fromNamespaceAndPath("somemod", "contested_imc"));
 
     @BeforeEach
     @AfterEach
@@ -72,7 +72,7 @@ class AdapterRegistryIsolationTest {
     private record AlwaysMatchAdapter(ResourceLocation systemId, int prio) implements GuideSystemAdapter {
         @Override public int priority() { return prio; }
         @Override public Optional<BookKey> identify(ItemStack stack) {
-            return Optional.of(new BookKey(systemId, new ResourceLocation("test", "matched")));
+            return Optional.of(new BookKey(systemId, ResourceLocation.fromNamespaceAndPath("test", "matched")));
         }
         @Override public void open(BookKey key, Player clientPlayer) { }
     }
@@ -81,21 +81,21 @@ class AdapterRegistryIsolationTest {
     void athrowingAdapterDoesNotPreventALowerPriorityAdapterFromMatching() {
         AdapterRegistry reg = AdapterRegistry.get();
         reg.setConfigAdapters(List.of(
-                new ExplodingAdapter(new ResourceLocation("guidetome", "config/exploding"), 900),
-                new AlwaysMatchAdapter(new ResourceLocation("guidetome", "config/working"), 800)));
+                new ExplodingAdapter(ResourceLocation.fromNamespaceAndPath("guidetome", "config/exploding"), 900),
+                new AlwaysMatchAdapter(ResourceLocation.fromNamespaceAndPath("guidetome", "config/working"), 800)));
 
         Optional<BookKey> result = reg.identify(new ItemStack(Items.PAPER));
 
         assertTrue(result.isPresent(),
                 "a broken high-priority adapter must be skipped, not abort the whole identify pass");
-        assertEquals(new ResourceLocation("guidetome", "config/working"), result.get().systemId());
+        assertEquals(ResourceLocation.fromNamespaceAndPath("guidetome", "config/working"), result.get().systemId());
     }
 
     @Test
     void athrowingAdapterAloneJustYieldsNoMatch() {
         AdapterRegistry reg = AdapterRegistry.get();
         reg.setConfigAdapters(List.of(
-                new ExplodingAdapter(new ResourceLocation("guidetome", "config/exploding"), 900)));
+                new ExplodingAdapter(ResourceLocation.fromNamespaceAndPath("guidetome", "config/exploding"), 900)));
 
         // Must fail closed (no match, item untouched) rather than propagating into the caller —
         // the callers are the item-pickup event, the inventory sweep, and the craft/smelt handlers.
@@ -105,8 +105,8 @@ class AdapterRegistryIsolationTest {
     @Test
     void setConfigAdaptersReplacesThePreviousSetWholesale() {
         AdapterRegistry reg = AdapterRegistry.get();
-        ResourceLocation first = new ResourceLocation("guidetome", "config/first");
-        ResourceLocation second = new ResourceLocation("guidetome", "config/second");
+        ResourceLocation first = ResourceLocation.fromNamespaceAndPath("guidetome", "config/first");
+        ResourceLocation second = ResourceLocation.fromNamespaceAndPath("guidetome", "config/second");
 
         reg.setConfigAdapters(List.of(new AlwaysMatchAdapter(first, 100)));
         assertTrue(reg.adapterFor(first).isPresent());
@@ -121,7 +121,7 @@ class AdapterRegistryIsolationTest {
     void setConfigAdaptersRemovesTheHeuristicWhenItIsNoLongerBuilt() {
         AdapterRegistry reg = AdapterRegistry.get();
         ResourceLocation heuristic =
-                new ResourceLocation("guidetome", AdapterRegistry.HEURISTIC_PATH);
+                ResourceLocation.fromNamespaceAndPath("guidetome", AdapterRegistry.HEURISTIC_PATH);
 
         reg.setConfigAdapters(List.of(new AlwaysMatchAdapter(heuristic, 0)));
         assertTrue(reg.adapterFor(heuristic).isPresent());
@@ -143,8 +143,8 @@ class AdapterRegistryIsolationTest {
         // somemod:heuristic are legal. IMC runs once per launch, so deleting one on a config reload
         // would lose it for the rest of the session with no way to get it back.
         AdapterRegistry reg = AdapterRegistry.get();
-        ResourceLocation foreignConfig = new ResourceLocation("somemod", "config/guides");
-        ResourceLocation foreignHeuristic = new ResourceLocation("somemod", AdapterRegistry.HEURISTIC_PATH);
+        ResourceLocation foreignConfig = ResourceLocation.fromNamespaceAndPath("somemod", "config/guides");
+        ResourceLocation foreignHeuristic = ResourceLocation.fromNamespaceAndPath("somemod", AdapterRegistry.HEURISTIC_PATH);
         reg.registerAdapter(new InertAdapter(foreignConfig));
         reg.registerAdapter(new InertAdapter(foreignHeuristic));
 
@@ -161,8 +161,8 @@ class AdapterRegistryIsolationTest {
         // and a contested item would start identifying as a different BookKey — absorbing it a
         // second time as a duplicate library entry.
         AdapterRegistry reg = AdapterRegistry.get();
-        ResourceLocation configAdapter = new ResourceLocation("guidetome", "config/contested");
-        ResourceLocation imcAdapter = new ResourceLocation("somemod", "contested_imc");
+        ResourceLocation configAdapter = ResourceLocation.fromNamespaceAndPath("guidetome", "config/contested");
+        ResourceLocation imcAdapter = ResourceLocation.fromNamespaceAndPath("somemod", "contested_imc");
 
         reg.setConfigAdapters(List.of(new AlwaysMatchAdapter(configAdapter, 100)));
         reg.registerAdapter(new AlwaysMatchAdapter(imcAdapter, 100));
@@ -179,7 +179,7 @@ class AdapterRegistryIsolationTest {
     @Test
     void unregisterAdapterRemovesExactlyOneAdapter() {
         AdapterRegistry reg = AdapterRegistry.get();
-        ResourceLocation id = new ResourceLocation("guidetome", "config/first");
+        ResourceLocation id = ResourceLocation.fromNamespaceAndPath("guidetome", "config/first");
         reg.registerAdapter(new InertAdapter(id));
         assertTrue(reg.unregisterAdapter(id));
         assertFalse(reg.adapterFor(id).isPresent());
@@ -189,8 +189,8 @@ class AdapterRegistryIsolationTest {
     @Test
     void setConfigAdaptersLeavesUnrelatedAdaptersAlone() {
         AdapterRegistry reg = AdapterRegistry.get();
-        ResourceLocation builtIn = new ResourceLocation("guidetome", "tinkers/materials_and_you");
-        ResourceLocation datapack = new ResourceLocation("guidetome", "datapack/pack/manual");
+        ResourceLocation builtIn = ResourceLocation.fromNamespaceAndPath("guidetome", "tinkers/materials_and_you");
+        ResourceLocation datapack = ResourceLocation.fromNamespaceAndPath("guidetome", "datapack/pack/manual");
         reg.registerAdapter(new InertAdapter(builtIn));
         reg.registerAdapter(new InertAdapter(datapack));
 

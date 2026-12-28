@@ -39,7 +39,7 @@ class AbsorptionPolicyTest {
         // heuristic already skips this mod's namespace, but the tagged and extraBookItemIds
         // adapters do not, so the guarantee lives in the always-unioned default exclusion list.
         AbsorptionPolicy.rebuild(List.of(), List.of());
-        assertTrue(AbsorptionPolicy.isExcludedId(new ResourceLocation("guidetome", "guide_tome")),
+        assertTrue(AbsorptionPolicy.isExcludedId(ResourceLocation.fromNamespaceAndPath("guidetome", "guide_tome")),
                 "the built-in defaults must survive a config that omits them");
     }
 
@@ -73,7 +73,7 @@ class AbsorptionPolicyTest {
     void namespaceExclusionMatchesEveryItemInNamespace() {
         AbsorptionPolicy.rebuild(List.of(), List.of("minecraft"));
         assertTrue(AbsorptionPolicy.isExcluded(new ItemStack(Items.PAPER)));
-        assertTrue(AbsorptionPolicy.isExcludedId(new ResourceLocation("minecraft", "written_book")));
+        assertTrue(AbsorptionPolicy.isExcludedId(ResourceLocation.fromNamespaceAndPath("minecraft", "written_book")));
     }
 
     @Test
@@ -99,7 +99,7 @@ class AbsorptionPolicyTest {
         AbsorptionPolicy.rebuild(List.of(), List.of());
 
         for (String raw : GuideTomeConfig.DEFAULT_ABSORB_EXCLUSION_ITEMS) {
-            assertTrue(AbsorptionPolicy.isExcludedId(new ResourceLocation(raw)), raw);
+            assertTrue(AbsorptionPolicy.isExcludedId(ResourceLocation.parse(raw)), raw);
         }
     }
 
@@ -109,10 +109,10 @@ class AbsorptionPolicyTest {
         // is pinned in all three directions: the right reason with an item, the right reason with
         // nothing to give, and an item excluded for a reason that means "remove this from play".
         GuideTomeData data = new GuideTomeData();
-        BookKey withStack = new BookKey(new ResourceLocation("guidetome", "test"),
-                new ResourceLocation("guidetome", "with_stack"));
-        BookKey keyOnly = new BookKey(new ResourceLocation("guidetome", "test"),
-                new ResourceLocation("guidetome", "key_only"));
+        BookKey withStack = new BookKey(ResourceLocation.fromNamespaceAndPath("guidetome", "test"),
+                ResourceLocation.fromNamespaceAndPath("guidetome", "with_stack"));
+        BookKey keyOnly = new BookKey(ResourceLocation.fromNamespaceAndPath("guidetome", "test"),
+                ResourceLocation.fromNamespaceAndPath("guidetome", "key_only"));
         data.unlockBook(withStack, new ItemStack(Items.BOOK));
         data.unlockBook(keyOnly);
 

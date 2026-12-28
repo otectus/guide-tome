@@ -65,34 +65,49 @@ class ExtractionMarkerTest {
 
     @Test
     void clearingLeavesNoEmptyTagBehind() {
-        // An empty compound is not equivalent to no compound: it defeats vanilla stack merging and
-        // trips the heuristic's "does this carry meaningful NBT" check. A cleared book must be
-        // indistinguishable from one that was never extracted.
+        // A cleared book must be indistinguishable from one that was never extracted, leaving no
+        // stray component patches or empty custom_data compound behind.
         ItemStack extracted = new ItemStack(Items.WRITTEN_BOOK);
         AbsorptionPolicy.markExtracted(extracted);
         AbsorptionPolicy.clearExtracted(extracted);
 
-        assertNull(extracted.getTag(), "the stack must be left with no NBT at all");
-        assertTrue(ItemStack.isSameItemSameTags(extracted, new ItemStack(Items.WRITTEN_BOOK)),
+        assertTrue(extracted.getComponentsPatch().isEmpty(),
+                "the stack must be left with no component patches at all");
+        assertTrue(ItemStack.isSameItemSameComponents(extracted, new ItemStack(Items.WRITTEN_BOOK)),
                 "a cleared book must stack with a fresh one");
+    }
+
+    @Test
+    void clearingAlsoCleansLegacyCustomDataMarkerWithoutLeavingEmptyCustomData() {
+        ItemStack legacy = new ItemStack(Items.WRITTEN_BOOK);
+        TestFixtures.putCustomData(legacy, tag -> tag.putBoolean(AbsorptionPolicy.EXTRACTED_MARKER, true));
+        assertTrue(AbsorptionPolicy.isExtracted(legacy));
+
+        assertTrue(AbsorptionPolicy.clearExtracted(legacy));
+
+        assertFalse(AbsorptionPolicy.isExtracted(legacy));
+        assertTrue(legacy.getComponentsPatch().isEmpty(),
+                "clearing a legacy marker must remove an otherwise-empty custom_data component");
     }
 
     @Test
     void clearingPreservesEveryOtherTag() {
         // Books carry their own data — page contents, author, mod-specific state. Clearing the
-        // exemption must remove exactly one key and nothing else.
+        // exemption must remove only the marker and nothing else.
         ItemStack extracted = new ItemStack(Items.WRITTEN_BOOK);
-        extracted.getOrCreateTag().putString("author", "Otectus");
-        extracted.getOrCreateTag().putInt("generation", 2);
+        TestFixtures.putCustomData(extracted, tag -> {
+            tag.putString("author", "Otectus");
+            tag.putInt("generation", 2);
+        });
         AbsorptionPolicy.markExtracted(extracted);
 
         assertTrue(AbsorptionPolicy.clearExtracted(extracted));
 
         assertFalse(AbsorptionPolicy.isExtracted(extracted));
-        assertTrue(extracted.hasTag());
-        assertTrue("Otectus".equals(extracted.getTag().getString("author")),
-                "unrelated NBT must survive");
-        assertTrue(extracted.getTag().getInt("generation") == 2, "unrelated NBT must survive");
+        assertTrue("Otectus".equals(TestFixtures.customData(extracted).getString("author")),
+                "unrelated custom_data must survive");
+        assertTrue(TestFixtures.customData(extracted).getInt("generation") == 2,
+                "unrelated custom_data must survive");
     }
 
     @Test
@@ -100,8 +115,8 @@ class ExtractionMarkerTest {
         // Guards the RT-03 class of bug: never mutate a stack derived from the shared EMPTY
         // singleton. Writing to it would corrupt ItemStack.EMPTY process-wide.
         assertFalse(AbsorptionPolicy.clearExtracted(ItemStack.EMPTY));
-        assertNull(ItemStack.EMPTY.getTag(),
-                "ItemStack.EMPTY must still carry no NBT after the call");
+        assertTrue(ItemStack.EMPTY.getComponentsPatch().isEmpty(),
+                "ItemStack.EMPTY must still carry no components after the call");
     }
 
     @Test
@@ -117,7 +132,9 @@ class ExtractionMarkerTest {
         AbsorptionPolicy.markExtracted(extracted);
 
         assertTrue(AbsorptionPolicy.isExtracted(extracted.copy()));
-        ItemStack roundTripped = ItemStack.of(extracted.save(new net.minecraft.nbt.CompoundTag()));
+        var registries = TestFixtures.registries();
+        ItemStack roundTripped = ItemStack.parseOptional(registries,
+                (net.minecraft.nbt.CompoundTag) extracted.save(registries));
         assertTrue(AbsorptionPolicy.isExtracted(roundTripped),
                 "the exemption must survive a save/load round trip");
     }

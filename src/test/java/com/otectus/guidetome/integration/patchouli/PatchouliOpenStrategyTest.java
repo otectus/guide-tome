@@ -1,5 +1,6 @@
 package com.otectus.guidetome.integration.patchouli;
 
+import com.otectus.guidetome.TestFixtures;
 import com.otectus.guidetome.api.BookKey;
 import net.minecraft.SharedConstants;
 import net.minecraft.resources.ResourceLocation;
@@ -19,10 +20,8 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Pins the opener resolution behind {@code describeOpen}. The dangerous mistake here is treating a
- * Patchouli <em>book</em> id as an item id: the coincidence test uses a book id that is also a real
- * item id and proves the item is never reached. The generic-book cases matter because replaying the
- * generic item's use would open the same GUI a second time.
+ * Pins the opener resolution behind {@code describeOpen} and legacy {@code custom_data}
+ * identification fallback in {@link PatchouliGuideAdapter}.
  */
 class PatchouliOpenStrategyTest {
 
@@ -32,28 +31,28 @@ class PatchouliOpenStrategyTest {
         Bootstrap.bootStrap();
     }
 
-    private static final BookKey KEY =
-            new BookKey(PatchouliGuideAdapter.SYSTEM_ID, new ResourceLocation("botania", "lexicon"));
-    private static final BookKey OTHER_KEY =
-            new BookKey(PatchouliGuideAdapter.SYSTEM_ID, new ResourceLocation("ars_nouveau", "worn_notebook"));
+    private static final BookKey KEY = new BookKey(
+            PatchouliGuideAdapter.SYSTEM_ID,
+            ResourceLocation.fromNamespaceAndPath("botania", "lexicon"));
+    private static final BookKey OTHER_KEY = new BookKey(
+            PatchouliGuideAdapter.SYSTEM_ID,
+            ResourceLocation.fromNamespaceAndPath("ars_nouveau", "worn_notebook"));
 
-    /** Custom-book stand-in: a plain book carrying the Patchouli book tag the fake identify reads. */
     private static ItemStack tagged(BookKey key) {
         ItemStack stack = new ItemStack(Items.BOOK);
-        stack.getOrCreateTag().putString(PatchouliGuideAdapter.NBT_BOOK_KEY, key.bookId().toString());
+        TestFixtures.putCustomData(stack, tag -> tag.putString(PatchouliGuideAdapter.NBT_BOOK_KEY, key.bookId().toString()));
         return stack;
     }
 
-    /** Generic-book stand-in; the injected predicate, not the item id, is what marks it generic. */
     private static ItemStack generic(BookKey key) {
         ItemStack stack = new ItemStack(Items.PAPER);
-        stack.getOrCreateTag().putString(PatchouliGuideAdapter.NBT_BOOK_KEY, key.bookId().toString());
+        TestFixtures.putCustomData(stack, tag -> tag.putString(PatchouliGuideAdapter.NBT_BOOK_KEY, key.bookId().toString()));
         return stack;
     }
 
     private static final Function<ItemStack, Optional<BookKey>> IDENTIFY = stack -> {
-        if (stack == null || stack.isEmpty() || stack.getTag() == null) return Optional.empty();
-        String raw = stack.getTag().getString(PatchouliGuideAdapter.NBT_BOOK_KEY);
+        if (stack == null || stack.isEmpty()) return Optional.empty();
+        String raw = TestFixtures.customData(stack).getString(PatchouliGuideAdapter.NBT_BOOK_KEY);
         if (raw.isEmpty()) return Optional.empty();
         ResourceLocation bookId = ResourceLocation.tryParse(raw);
         return bookId == null ? Optional.empty()
@@ -90,7 +89,7 @@ class PatchouliOpenStrategyTest {
 
         assertEquals(1, opener.getCount());
         assertSame(retained.getItem(), opener.getItem());
-        assertEquals(retained.getTag(), opener.getTag());
+        assertEquals(TestFixtures.customData(retained), TestFixtures.customData(opener));
         assertNotSame(retained, opener, "the opener must be a copy, never the stored stack");
         assertEquals(7, retained.getCount(), "the retained stack must not be mutated");
     }
@@ -111,7 +110,7 @@ class PatchouliOpenStrategyTest {
 
         assertEquals(1, opener.getCount());
         assertEquals(KEY.bookId().toString(),
-                opener.getTag().getString(PatchouliGuideAdapter.NBT_BOOK_KEY));
+                TestFixtures.customData(opener).getString(PatchouliGuideAdapter.NBT_BOOK_KEY));
     }
 
     @Test
@@ -129,19 +128,22 @@ class PatchouliOpenStrategyTest {
                 KEY, ItemStack.EMPTY, IDENTIFY, canonical(null), IS_GENERIC).isEmpty());
     }
 
-    /**
-     * {@code minecraft:book} is a valid item id as well as a plausible book id. If the resolution
-     * ever fell back to the item registry, this would hand back a real book stack.
-     */
     @Test
     void bookIdThatCoincidesWithAnItemIdIsNeverResolvedAsAnItem() {
         BookKey coincidence = new BookKey(PatchouliGuideAdapter.SYSTEM_ID,
-                new ResourceLocation("minecraft", "book"));
+                ResourceLocation.fromNamespaceAndPath("minecraft", "book"));
 
         Optional<ItemStack> opener = PatchouliGuideAdapter.resolveNativeOpener(
                 coincidence, ItemStack.EMPTY, stack -> Optional.empty(),
                 canonical(ItemStack.EMPTY), IS_GENERIC);
 
         assertTrue(opener.isEmpty(), "a book id must never be looked up in the item registry");
+    }
+
+    @Test
+    void legacyCustomDataPatchouliBookKeyIsStillIdentified() {
+        PatchouliGuideAdapter adapter = new PatchouliGuideAdapter();
+        ItemStack legacy = tagged(KEY);
+        assertEquals(Optional.of(KEY), adapter.identify(legacy));
     }
 }

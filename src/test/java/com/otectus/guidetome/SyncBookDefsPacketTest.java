@@ -34,10 +34,10 @@ class SyncBookDefsPacketTest {
     @Test
     void roundTripPreservesDefinitions() {
         List<BookDef> defs = List.of(
-                new BookDef(new ResourceLocation("guidetome", "datapack/pack/one"),
-                        new ResourceLocation("immersiveengineering", "manual"), "Engineer's Manual"),
-                new BookDef(new ResourceLocation("guidetome", "datapack/pack/two"),
-                        new ResourceLocation("occultism", "dictionary_of_spirits"), null));
+                new BookDef(ResourceLocation.fromNamespaceAndPath("guidetome", "datapack/pack/one"),
+                        ResourceLocation.fromNamespaceAndPath("immersiveengineering", "manual"), "Engineer's Manual"),
+                new BookDef(ResourceLocation.fromNamespaceAndPath("guidetome", "datapack/pack/two"),
+                        ResourceLocation.fromNamespaceAndPath("occultism", "dictionary_of_spirits"), null));
 
         FriendlyByteBuf b = buf();
         SyncBookDefsPacket.encode(new SyncBookDefsPacket(defs), b);
@@ -83,8 +83,8 @@ class SyncBookDefsPacketTest {
     void encodingClampsAnOversizedDefinitionSet() {
         List<BookDef> tooMany = new ArrayList<>();
         for (int i = 0; i < SyncBookDefsPacket.MAX_DEFS + 5; i++) {
-            tooMany.add(new BookDef(new ResourceLocation("guidetome", "datapack/pack/n" + i),
-                    new ResourceLocation("minecraft", "book"), null));
+            tooMany.add(new BookDef(ResourceLocation.fromNamespaceAndPath("guidetome", "datapack/pack/n" + i),
+                    ResourceLocation.fromNamespaceAndPath("minecraft", "book"), null));
         }
         FriendlyByteBuf b = buf();
         SyncBookDefsPacket.encode(new SyncBookDefsPacket(tooMany), b);
@@ -98,8 +98,8 @@ class SyncBookDefsPacketTest {
         String huge = "x".repeat(SyncBookDefsPacket.MAX_NAME_LENGTH * 4);
         FriendlyByteBuf b = buf();
         SyncBookDefsPacket.encode(new SyncBookDefsPacket(List.of(
-                new BookDef(new ResourceLocation("guidetome", "datapack/pack/long"),
-                        new ResourceLocation("minecraft", "book"), huge))), b);
+                new BookDef(ResourceLocation.fromNamespaceAndPath("guidetome", "datapack/pack/long"),
+                        ResourceLocation.fromNamespaceAndPath("minecraft", "book"), huge))), b);
         SyncBookDefsPacket decoded = SyncBookDefsPacket.decode(b);
         assertTrue(decoded.defs().get(0).name().length() <= SyncBookDefsPacket.MAX_NAME_LENGTH);
     }

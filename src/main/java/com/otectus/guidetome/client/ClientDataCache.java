@@ -5,8 +5,10 @@ import com.otectus.guidetome.api.BookKey;
 import com.otectus.guidetome.api.GuideSystemAdapter;
 import com.otectus.guidetome.api.GuideTomeAPI;
 import com.otectus.guidetome.capability.GuideTomeData;
+import com.otectus.guidetome.network.SyncDataPacket;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.toasts.SystemToast;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
@@ -20,9 +22,20 @@ public final class ClientDataCache {
 
     private ClientDataCache() {}
 
-    public static void acceptSync(CompoundTag tag) {
+    public static void acceptSync(SyncDataPacket packet) {
+        if (packet != null) {
+            DATA.applySync(
+                    packet.books(),
+                    packet.favorites(),
+                    packet.receivedTome(),
+                    packet.stashedTomes(),
+                    packet.absorptionPaused());
+        }
+    }
+
+    public static void acceptSync(HolderLookup.Provider provider, CompoundTag tag) {
         if (tag != null) {
-            DATA.deserializeNBT(tag);
+            DATA.deserializeNBT(provider, tag);
         }
     }
 
@@ -49,24 +62,22 @@ public final class ClientDataCache {
         if (!GuideTomeConfig.showUnlockToast()) return;
         Minecraft mc = Minecraft.getInstance();
         Optional<GuideSystemAdapter> adapter = GuideTomeAPI.adapterFor(key.systemId());
-        Component body = adapter.map(a -> a.displayName(key))
+        ItemStack retained = DATA.getBookStack(key);
+        Component body = adapter.map(a -> a.displayName(key, retained))
                 .orElseGet(() -> Component.literal(key.bookId().toString()));
         mc.getToasts().addToast(SystemToast.multiline(
                 mc,
-                SystemToast.SystemToastIds.NARRATOR_TOGGLE,
+                SystemToast.SystemToastId.NARRATOR_TOGGLE,
                 Component.translatable("guidetome.toast.unlocked"),
                 body));
     }
 
-    /** An immutable snapshot; {@link com.otectus.guidetome.capability.GuideTomeData#getBooks()} already copies. */
+    /** An immutable snapshot; {@link GuideTomeData#getBooks()} already copies. */
     public static Collection<BookKey> getBooks() {
         return DATA.getBooks();
     }
 
-    /**
-     * Unlocked-book count without building a snapshot. The tome screen draws this every frame, so
-     * it must not allocate a copy of the whole library per frame.
-     */
+    /** Unlocked-book count without building a snapshot. */
     public static int size() {
         return DATA.bookCount();
     }
@@ -83,11 +94,6 @@ public final class ClientDataCache {
         return DATA.isFavorite(key);
     }
 
-    /**
-     * Optimistically flips the favorite state client-side for instant UI feedback. The server
-     * toggles authoritatively and re-syncs; both flip the same membership so they converge.
-     * @return the new favorite state.
-     */
     public static boolean toggleFavoriteOptimistic(BookKey key) {
         return DATA.toggleFavorite(key);
     }
@@ -96,19 +102,10 @@ public final class ClientDataCache {
         return DATA.isAbsorptionPaused();
     }
 
-    /**
-     * Applies the server's authoritative pause state. Absolute rather than a flip, for the reason
-     * given on {@link #acceptFavorite}: it must converge however it interleaves with the optimistic
-     * local set below.
-     */
     public static void acceptAbsorptionPaused(boolean paused) {
         DATA.setAbsorptionPaused(paused);
     }
 
-    /**
-     * Optimistically applies a pause state client-side for instant UI feedback. The server answers
-     * with the authoritative value, which wins.
-     */
     public static void setAbsorptionPausedOptimistic(boolean paused) {
         DATA.setAbsorptionPaused(paused);
     }

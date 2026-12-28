@@ -4,26 +4,12 @@ import com.otectus.guidetome.GuideTome;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.fml.ModList;
+import net.neoforged.fml.ModList;
 
 /**
  * The class-load boundary in front of every Curios-typed class in this mod.
  *
- * <p><b>This file must never import anything from {@code top.theillusivec4.curios}.</b> Curios is an
- * optional dependency: its classes are absent at runtime for most players, and a class that names a
- * missing type fails verification the moment it is loaded. Because Java resolves the reference to
- * {@link CuriosIntegration} lazily — at first execution of the branch, not when this class loads —
- * gating every call on {@link #AVAILABLE} keeps {@code CuriosIntegration} from ever being loaded
- * when Curios is not installed.
- *
- * <p>The same reasoning forbids a Curios import in {@code GuideTomeItem}, {@code ModItems},
- * {@code KeyBindings} or any event handler: those load unconditionally on every startup. In
- * particular the tome must <em>not</em> implement {@code ICurioItem} directly — the behaviour is
- * attached from {@link CuriosIntegration} via {@code CuriosApi.registerCurio} instead.
- *
- * <p>This is the discipline {@code PatchouliIntegration.setup()} already follows, tightened: the
- * Patchouli adapter is pure reflection and therefore always safe to load, whereas these classes hold
- * real Curios types in their signatures.
+ * <p><b>This file must never import anything from {@code top.theillusivec4.curios}.</b>
  */
 public final class CuriosSupport {
 
@@ -34,10 +20,6 @@ public final class CuriosSupport {
 
     private CuriosSupport() {}
 
-    /**
-     * {@code ModList.get()} is only meaningful inside a running Forge environment — it is null or
-     * throws in a plain unit-test JVM — so the probe fails closed and is resolved exactly once.
-     */
     private static boolean detect() {
         try {
             ModList list = ModList.get();
@@ -65,13 +47,7 @@ public final class CuriosSupport {
         }
     }
 
-    /**
-     * Whether the player is wearing the tome in its curio slot.
-     *
-     * <p>Load-bearing for the open-library keybinding: a tome in a curio slot is in neither hand nor
-     * {@code inv.items}, so without this the key silently stops working the moment a player equips
-     * it.
-     */
+    /** Whether the player is wearing the tome in its curio slot. */
     public static boolean isTomeEquipped(Player player) {
         if (!AVAILABLE || player == null) return false;
         try {

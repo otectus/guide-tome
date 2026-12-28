@@ -12,7 +12,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -38,9 +37,7 @@ class UseSimulatorSafetyTest {
 
     @BeforeEach
     void theSharedSingletonStartsClean() {
-        // If this fails, something earlier in the JVM polluted ItemStack.EMPTY — the assertions
-        // below would then blame the wrong code.
-        assertNull(ItemStack.EMPTY.getTag(),
+        assertTrue(ItemStack.EMPTY.getComponentsPatch().isEmpty(),
                 "ItemStack.EMPTY was already polluted before this test class ran");
     }
 
@@ -66,7 +63,7 @@ class UseSimulatorSafetyTest {
         // The path that used to reach the simulator with EMPTY: an adapter whose bookId resolves to
         // no registered item and whose retained stack did not survive (a legacy key-only entry).
         ItemStack opener = ItemRefs.openerFor(
-                new ResourceLocation("removedmod", "removed_guide"), ItemStack.EMPTY);
+                ResourceLocation.fromNamespaceAndPath("removedmod", "removed_guide"), ItemStack.EMPTY);
         assertTrue(opener.isEmpty());
         assertTrue(UseSimulator.isUnusable(opener),
                 "adapters must hand the simulator an empty stack only through the rejected path");
@@ -77,15 +74,15 @@ class UseSimulatorSafetyTest {
         assertFalse(UseSimulator.isVirtual(ItemStack.EMPTY));
         assertFalse(UseSimulator.isVirtual(new ItemStack(Items.AIR)));
         assertFalse(UseSimulator.isVirtual(null));
-        assertNull(ItemStack.EMPTY.getTag(),
-                "ItemStack.EMPTY must never acquire NBT — it is shared with every other mod");
+        assertTrue(ItemStack.EMPTY.getComponentsPatch().isEmpty(),
+                "ItemStack.EMPTY must never acquire components — it is shared with every other mod");
     }
 
     @Test
     void virtualMarkerIsDetectedOnARealStack() {
         ItemStack real = new ItemStack(Items.BOOK);
-        real.getOrCreateTag().putBoolean(UseSimulator.VIRTUAL_TAG, true);
+        UseSimulator.markVirtual(real);
         assertTrue(UseSimulator.isVirtual(real));
-        assertNull(ItemStack.EMPTY.getTag());
+        assertTrue(ItemStack.EMPTY.getComponentsPatch().isEmpty());
     }
 }

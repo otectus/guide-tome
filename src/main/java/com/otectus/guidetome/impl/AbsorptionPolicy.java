@@ -6,9 +6,14 @@ import com.otectus.guidetome.api.BookKey;
 import com.otectus.guidetome.api.IGuideTomeData;
 import com.otectus.guidetome.api.UnlockResult;
 import com.otectus.guidetome.integration.ModTags;
+import com.otectus.guidetome.item.ModDataComponents;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.Unit;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.registries.ForgeRegistries;
+import net.minecraft.world.item.component.CustomData;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -19,7 +24,14 @@ import java.util.Set;
 /** Global, adapter-independent safety gate for items that must never be absorbed. */
 public final class AbsorptionPolicy {
 
-    /** Persistent marker placed only on a book explicitly extracted by its owner. */
+    /**
+     * Persistent marker key placed on a book explicitly extracted by its owner.
+     *
+     * <p>In 1.21.1 this is stored as the native {@link ModDataComponents#EXTRACTED} component
+     * ({@code guidetome:extracted}). Legacy {@code DataComponents.CUSTOM_DATA} entries bearing the
+     * 1.20.1 boolean key {@code "guidetome:extracted"} are also recognized and cleaned on clear so
+     * migrated stacks behave seamlessly.
+     */
     public static final String EXTRACTED_MARKER = "guidetome:extracted";
 
     private static volatile Set<ResourceLocation> exclusionItems =
@@ -52,12 +64,10 @@ public final class AbsorptionPolicy {
         if (isExtracted(stack)) return new Decision(true, Reason.EXTRACTED);
         if (UseSimulator.isVirtual(stack)) return new Decision(true, Reason.VIRTUAL);
 
-        ResourceLocation id = ForgeRegistries.ITEMS.getKey(stack.getItem());
+        ResourceLocation id = BuiltInRegistries.ITEM.getKey(stack.getItem());
         if (id != null) {
-            // These ids also remain in the built-in config union so an upgraded server exposes the
-            // protection in its effective policy. Classify them by evidence first, however, so a
-            // legacy retained tome is recoverable as a functional item rather than purge-only as an
-            // operator exclusion.
+            // Classify known Apotheosis / Apothic Enchanting tomes as FUNCTIONAL_ITEM ahead of
+            // GLOBAL_ITEM so legacy retained tomes remain recoverable via /guidetome recover.
             if (FunctionalItemDetector.isKnownApotheosisTome(id)) {
                 return new Decision(true, Reason.FUNCTIONAL_ITEM);
             }
@@ -82,23 +92,17 @@ public final class AbsorptionPolicy {
     }
 
     /**
-     * The exclusion gate for a <em>deliberate</em> player action -- today, crafting a book into the
-     * tome. Identical to {@link #isExcluded} except that an extraction marker does not exclude.
-     *
-     * <p>The marker means "the periodic sweep must not take this back", not "the owner may never
-     * re-file it". Every other exclusion (virtual stacks, the global item and namespace lists, the
-     * {@code #guidetome:absorb_blocklist} tag) still applies in full: those protect functional books
-     * that must stay physical no matter how deliberately a player asks.
+     * The exclusion gate for a <em>deliberate</em> player action -- crafting a book into the tome
+     * or sneak-reabsorbing it. Identical to {@link #isExcluded} except that an extraction marker
+     * does not exclude.
      */
     public static boolean isExcludedForExplicitAction(ItemStack stack) {
         if (stack == null || stack.isEmpty()) return false;
         Decision decision = evaluate(stack);
         if (!decision.excluded()) return false;
         if (decision.reason() != Reason.EXTRACTED) return true;
-        // Do NOT stop here. evaluate() tests the marker first and short-circuits, so a stack that is
-        // both extracted and hard-excluded reports EXTRACTED and would otherwise slip through this
-        // gate -- handing the crafting path exactly the functional books the exclusion list exists
-        // to protect. Re-evaluate an unmarked copy so every other reason is still consulted.
+        // Re-evaluate an unmarked copy so a stack that is both extracted and hard-excluded still
+        // gets rejected for its underlying hard exclusion or functional-item signal.
         ItemStack unmarked = stack.copy();
         clearExtracted(unmarked);
         return evaluate(unmarked).excluded();
@@ -107,20 +111,6 @@ public final class AbsorptionPolicy {
     /**
      * How many items to consume from a source stack after an unlock attempt — the single decision
      * every absorption site must agree on.
-     *
-     * <p>Two invariants always hold:
-     * <ul>
-     *   <li>Only a newly added book consumes an item. A duplicate or failed store leaves every
-     *       physical copy alone.</li>
-     *   <li>Never more than the stack actually holds.</li>
-     * </ul>
-     *
-     * <p>{@code wholeStack} is retained in the public signature for binary/source compatibility with
-     * integrations compiled against older releases. It is deliberately ignored: Guide Tome always
-     * conserves extra copies.
-     *
-     * @param available the source stack's current count.
-     * @return the number of items to remove, in {@code [0, available]}.
      */
     public static int consumptionFor(UnlockResult result, int available, boolean wholeStack) {
         if (available <= 0) return 0;
@@ -133,31 +123,45 @@ public final class AbsorptionPolicy {
     }
 
     /**
-     * Clears the extraction exemption from a stack, so a book extracted by mistake can be absorbed
-     * again. The marker is otherwise permanent by design; only the operator command exposes this.
+     * Clears the extraction exemption from a stack (both native component and legacy custom_data),
+     * leaving no empty {@link DataComponents#CUSTOM_DATA} behind.
      *
      * @return true if the stack carried the marker and it was removed.
      */
     public static boolean clearExtracted(ItemStack stack) {
         if (!isExtracted(stack)) return false;
-        net.minecraft.nbt.CompoundTag tag = stack.getOrCreateTag();
-        tag.remove(EXTRACTED_MARKER);
-        // Leave no empty tag behind: an empty compound is not the same as no compound to the
-        // heuristic's "does this stack carry meaningful NBT" check, nor to stack merging.
-        if (tag.isEmpty()) {
-            stack.setTag(null);
+        if (ModDataComponents.EXTRACTED.isBound()) {
+            stack.remove(ModDataComponents.EXTRACTED.get());
+        }
+        CustomData customData = stack.get(DataComponents.CUSTOM_DATA);
+        if (customData != null && customData.contains(EXTRACTED_MARKER)) {
+            CompoundTag copy = customData.copyTag();
+            copy.remove(EXTRACTED_MARKER);
+            if (copy.isEmpty()) {
+                stack.remove(DataComponents.CUSTOM_DATA);
+            } else {
+                stack.set(DataComponents.CUSTOM_DATA, CustomData.of(copy));
+            }
         }
         return true;
     }
 
     public static boolean isExtracted(ItemStack stack) {
-        return stack != null && !stack.isEmpty() && stack.hasTag()
-                && stack.getTag().getBoolean(EXTRACTED_MARKER);
+        if (stack == null || stack.isEmpty()) return false;
+        if (ModDataComponents.EXTRACTED.isBound() && stack.has(ModDataComponents.EXTRACTED.get())) {
+            return true;
+        }
+        CustomData customData = stack.get(DataComponents.CUSTOM_DATA);
+        return customData != null && customData.copyTag().getBoolean(EXTRACTED_MARKER);
     }
 
     public static void markExtracted(ItemStack stack) {
-        if (stack != null && !stack.isEmpty()) {
-            stack.getOrCreateTag().putBoolean(EXTRACTED_MARKER, true);
+        if (stack == null || stack.isEmpty()) return;
+        if (ModDataComponents.EXTRACTED.isBound()) {
+            stack.set(ModDataComponents.EXTRACTED.get(), Unit.INSTANCE);
+        } else {
+            // Fallback only for plain non-NeoForge unit test JVMs where DeferredRegister isn't bound.
+            CustomData.update(DataComponents.CUSTOM_DATA, stack, tag -> tag.putBoolean(EXTRACTED_MARKER, true));
         }
     }
 
@@ -169,20 +173,6 @@ public final class AbsorptionPolicy {
     /** One matched library entry and why it matched, so a purge can explain itself before acting. */
     public record ExcludedEntry(BookKey key, Reason reason) {}
 
-    /**
-     * Library entries that the current exclusion rules would no longer allow to be absorbed — the
-     * recovery path for a save that absorbed a functional book before it was hard-excluded.
-     *
-     * <p>Two signals are checked. The entry's {@code bookId} is meaningful for item-identity systems
-     * (heuristic, tagged, config, datapack, {@code ItemBasedAdapter}) where it <em>is</em> the item
-     * id. Otherwise the retained source stack is used, evaluated through the full {@link #evaluate}
-     * gate so the {@code #guidetome:absorb_blocklist} tag counts too — a {@code guidetome:patchouli}
-     * entry's {@code bookId} is a <em>book</em> id and can only be matched that way.
-     *
-     * <p><b>Caution for callers:</b> many entries can share one retained item. Every generic
-     * Patchouli book retains a {@code patchouli:guide_book} stack, so excluding that single item
-     * matches a player's entire Patchouli library. Always show this list before removing anything.
-     */
     public static List<ExcludedEntry> findExcluded(IGuideTomeData data) {
         List<ExcludedEntry> result = new ArrayList<>();
         for (BookKey key : data.getBooks()) {
@@ -201,8 +191,6 @@ public final class AbsorptionPolicy {
             ItemStack retained = data.getBookStack(key);
             if (retained.isEmpty()) continue;
             Decision decision = evaluate(retained);
-            // EXTRACTED / VIRTUAL are never purge-worthy: a retained stack cannot legitimately carry
-            // either marker, and treating them as exclusions would delete entries for the wrong reason.
             if (decision.excluded() && decision.reason() != Reason.EXTRACTED
                     && decision.reason() != Reason.VIRTUAL) {
                 result.add(new ExcludedEntry(key, decision.reason()));
@@ -211,36 +199,16 @@ public final class AbsorptionPolicy {
         return result;
     }
 
-    /**
-     * Whether an excluded entry can be handed back to its owner instead of being destroyed.
-     *
-     * <p>Only {@link Reason#FUNCTIONAL_ITEM} qualifies: the entry was absorbed under older rules and
-     * the item is still a perfectly good item, so returning it costs the player nothing. Every other
-     * reason is a deliberate operator or pack decision to remove the item from play. A key-only
-     * legacy entry with no retained stack has nothing to give back and must be purged instead.
-     */
     public static boolean isRecoverable(IGuideTomeData data, ExcludedEntry entry) {
         if (data == null || entry == null) return false;
         if (entry.reason() != Reason.FUNCTIONAL_ITEM) return false;
         return !data.getBookStack(entry.key()).isEmpty();
     }
 
-    /**
-     * Removes every entry reported by {@link #findExcluded}. The list is materialized first, so the
-     * removals never mutate a collection under iteration.
-     *
-     * @return the number of entries removed.
-     */
     public static int purgeExcluded(IGuideTomeData data) {
         return purge(data, findExcluded(data));
     }
 
-    /**
-     * Removes a previously-computed set of entries. Preferred over {@link #purgeExcluded} when the
-     * caller already ran {@link #findExcluded} (for a confirmation prompt), so the scan — which
-     * copies each retained stack — is not repeated, and so the player confirms exactly what is
-     * removed rather than a freshly-recomputed set.
-     */
     public static int purge(IGuideTomeData data, List<ExcludedEntry> entries) {
         int removed = 0;
         for (ExcludedEntry entry : entries) {
@@ -251,9 +219,6 @@ public final class AbsorptionPolicy {
 
     public static void rebuild(Collection<? extends String> items,
                                Collection<? extends String> namespaces) {
-        // Always retain the built-in safety set. Forge does not rewrite an existing TOML when a
-        // later release gains new defaults, so replacing these sets with the config values would
-        // leave upgraded modpacks vulnerable to newly-discovered functional books.
         Set<ResourceLocation> rebuiltItems = new HashSet<>(
                 parseItems(GuideTomeConfig.DEFAULT_ABSORB_EXCLUSION_ITEMS));
         rebuiltItems.addAll(parseItems(items));

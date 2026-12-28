@@ -2,25 +2,28 @@ package com.otectus.guidetome.capability;
 
 import com.otectus.guidetome.api.IGuideTomeData;
 import net.minecraft.world.entity.player.Player;
-import net.minecraftforge.common.capabilities.Capability;
-import net.minecraftforge.common.capabilities.CapabilityManager;
-import net.minecraftforge.common.capabilities.CapabilityToken;
-import net.minecraftforge.common.capabilities.RegisterCapabilitiesEvent;
 
 import java.util.Optional;
 
+/**
+ * Access facade for a player's Guide Tome library attachment ({@link ModAttachments#PLAYER_DATA}).
+ *
+ * <p>Preserves the Forge-era helper signature so callers and tests work uniformly. Fails closed to
+ * {@link Optional#empty()} if the player is null or the attachment registry is not yet bound (such
+ * as inside a headless unit test without NeoForge bootstrapping).
+ */
 public final class GuideTomeCapabilities {
-
-    public static final Capability<IGuideTomeData> PLAYER_DATA =
-            CapabilityManager.get(new CapabilityToken<>() {});
 
     private GuideTomeCapabilities() {}
 
-    public static void register(RegisterCapabilitiesEvent event) {
-        event.register(IGuideTomeData.class);
-    }
-
     public static Optional<IGuideTomeData> get(Player player) {
-        return player.getCapability(PLAYER_DATA).resolve();
+        if (player == null || !ModAttachments.PLAYER_DATA.isBound()) {
+            return Optional.empty();
+        }
+        try {
+            return Optional.of(player.getData(ModAttachments.PLAYER_DATA));
+        } catch (Throwable t) {
+            return Optional.empty();
+        }
     }
 }

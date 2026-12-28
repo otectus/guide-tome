@@ -39,7 +39,8 @@ class TomeCraftingMatcherTest {
     private static final Predicate<ItemStack> IS_TOME = stack -> stack.is(Items.NETHER_STAR);
 
     private static final BookKey KEY = new BookKey(
-            new ResourceLocation("guidetome", "test"), new ResourceLocation("examplemod", "field_guide"));
+            ResourceLocation.fromNamespaceAndPath("guidetome", "test"),
+            ResourceLocation.fromNamespaceAndPath("examplemod", "field_guide"));
 
     /** Recognizes paper as a book and refuses everything else. */
     private static final Function<ItemStack, Optional<BookKey>> RESOLVER =

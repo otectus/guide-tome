@@ -3,24 +3,26 @@ package com.otectus.guidetome.impl;
 import com.otectus.guidetome.GuideTome;
 import com.otectus.guidetome.api.BookKey;
 import com.otectus.guidetome.api.GuideSystemAdapter;
+import com.otectus.guidetome.api.GuideTomeAPI;
 import com.otectus.guidetome.api.ImcBook;
 import com.otectus.guidetome.api.ImcMethods;
-import com.otectus.guidetome.api.GuideTomeAPI;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.fml.InterModComms;
-import net.minecraftforge.fml.event.lifecycle.InterModProcessEvent;
+import net.neoforged.fml.InterModComms;
+import net.neoforged.fml.event.lifecycle.InterModProcessEvent;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 
 public final class ImcHandler {
 
     private static final ResourceLocation STATIC_SYSTEM =
-            new ResourceLocation(GuideTome.MOD_ID, "imc_static");
+            GuideTome.id("imc_static");
 
     private static final StaticAdapter STATIC_ADAPTER = new StaticAdapter();
     private static boolean staticRegistered = false;
@@ -77,7 +79,6 @@ public final class ImcHandler {
         private final ConcurrentHashMap<BookKey, ItemStack> icons = new ConcurrentHashMap<>();
 
         void add(BookKey key, ItemStack icon) {
-            // Copy on the way in: the sending mod keeps a reference to the stack it handed us.
             icons.put(key, icon == null ? ItemStack.EMPTY : icon.copy());
         }
 
@@ -95,7 +96,6 @@ public final class ImcHandler {
         public void open(BookKey key, Player clientPlayer) {
             ItemStack opener = icons.get(key);
             if (opener != null && !opener.isEmpty()) {
-                // The mod supplied an item to open with — replay its use() client-side.
                 UseSimulator.simulateClientUse(opener.copy(), clientPlayer);
                 return;
             }
@@ -109,7 +109,6 @@ public final class ImcHandler {
             if (opener != null && !opener.isEmpty()) {
                 UseSimulator.simulateServerUse(opener.copy(), serverPlayer);
             }
-            // No registered opener: open() shows a client message, nothing to do server-side.
         }
 
         @Override
@@ -118,9 +117,8 @@ public final class ImcHandler {
         }
 
         @Override
-        public java.util.Collection<BookKey> enumerateAll() {
-            // Snapshot, not the live keySet: the map is mutable internal state.
-            return java.util.List.copyOf(icons.keySet());
+        public Collection<BookKey> enumerateAll() {
+            return List.copyOf(icons.keySet());
         }
 
         @Override

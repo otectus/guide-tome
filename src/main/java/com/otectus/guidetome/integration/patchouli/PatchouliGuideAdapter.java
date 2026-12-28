@@ -3,14 +3,22 @@ package com.otectus.guidetome.integration.patchouli;
 import com.otectus.guidetome.GuideTome;
 import com.otectus.guidetome.api.BookKey;
 import com.otectus.guidetome.api.GuideSystemAdapter;
+import com.otectus.guidetome.api.NameFormat;
+import com.otectus.guidetome.impl.ItemRefs;
+import com.otectus.guidetome.impl.UseSimulator;
+import net.minecraft.core.component.DataComponentType;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.registries.ForgeRegistries;
+import net.minecraft.world.item.component.CustomData;
 
+import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.HashMap;
 import java.util.Map;
@@ -19,34 +27,26 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 
 /**
- * Reflective Patchouli adapter. Avoids a compile-time dependency on Patchouli;
- * every call into Patchouli's API goes through Method handles cached at init.
- * If Patchouli is not installed, {@link #isAvailable()} returns false and the
- * adapter is never registered by {@link PatchouliIntegration}.
+ * Reflective Patchouli adapter for Minecraft 1.21.1 NeoForge.
  *
- * Identifies two flavors of Patchouli books:
- *   (1) Generic {@code patchouli:guide_book} stacks with NBT {@code patchouli:book}
- *       set to the book's ResourceLocation — handled via the NBT fast-path.
- *   (2) Custom book items (Patchouli books declared with {@code "noBook": true},
- *       e.g. Botania's lexicon, Ars Nouveau's worn notebook) — handled via a
- *       lazily-built Item→BookKey map derived from
- *       {@code vazkii.patchouli.common.book.BookRegistry.INSTANCE.books}.
- *
- * The custom-item map is invalidated on datapack reload by
- * {@link PatchouliReloadHandler}.
- *
- * Opening uses one of two strategies (see {@link #describeOpen}): a generic book, or one this
- * adapter cannot match back to a real item, is opened straight through Patchouli's API, while a
- * custom book item is opened by replaying that item's own right-click so its side effects (first-use
- * advancements, sounds) fire exactly as they would in the hand. Client and server pick the same
- * strategy because they see the same synced retained stack and Patchouli's book registry is loaded
- * on both sides; a stale client cache costs at most a GUI replaced by the server's, never a second
- * advancement.
+ * <p>Identifies both flavors of Patchouli books:
+ * <ol>
+ *   <li>Generic {@code patchouli:guide_book} stacks carrying the {@code patchouli:book}
+ *       {@link DataComponentType} ({@code PatchouliDataComponents.BOOK}, verified on Patchouli
+ *       1.21.1-93-NEOFORGE), with a legacy {@code custom_data} fallback.</li>
+ *   <li>Custom book items (Patchouli books declared with {@code "dont_generate_book": true} /
+ *       {@code "custom_book_item"}, e.g. Botania's Lexica Botania, Immersive Brewing's Brewer's
+ *       Notebook, Immersive Smithing's Smithing Guide, Immersive Jewelry's Jeweler's Handbook)
+ *       indexed via {@code BookRegistry.INSTANCE.books}.</li>
+ * </ol>
  */
 public class PatchouliGuideAdapter implements GuideSystemAdapter {
 
-    public static final ResourceLocation SYSTEM_ID = new ResourceLocation(GuideTome.MOD_ID, "patchouli");
-    public static final ResourceLocation GUIDE_BOOK_ITEM = new ResourceLocation("patchouli", "guide_book");
+    public static final ResourceLocation SYSTEM_ID = GuideTome.id("patchouli");
+    public static final ResourceLocation GUIDE_BOOK_ITEM =
+            ResourceLocation.fromNamespaceAndPath("patchouli", "guide_book");
+    public static final ResourceLocation BOOK_COMPONENT_ID =
+            ResourceLocation.fromNamespaceAndPath("patchouli", "book");
     public static final String NBT_BOOK_KEY = "patchouli:book";
 
     private static Object API_INSTANCE;
@@ -54,9 +54,10 @@ public class PatchouliGuideAdapter implements GuideSystemAdapter {
     private static Method OPEN_BOOK_GUI_SERVER;
     private static Method GET_BOOK_STACK;
     private static Object BOOK_REGISTRY_INSTANCE;
-    private static java.lang.reflect.Field BOOK_REGISTRY_BOOKS;
-    private static java.lang.reflect.Field BOOK_NAME_FIELD;
+    private static Field BOOK_REGISTRY_BOOKS;
+    private static Field BOOK_NAME_FIELD;
     private static Method BOOK_GET_ITEM_METHOD;
+    private static DataComponentType<?> BOOK_COMPONENT_REFLECTED;
     private static boolean AVAILABLE;
 
     private static volatile Map<Item, BookKey> CUSTOM_ITEM_MAP;
@@ -81,7 +82,6 @@ public class PatchouliGuideAdapter implements GuideSystemAdapter {
             Class<?> apiCls = Class.forName("vazkii.patchouli.api.PatchouliAPI");
             Method getInstance = apiCls.getMethod("get");
             API_INSTANCE = getInstance.invoke(null);
-            // IPatchouliAPI is a nested interface inside PatchouliAPI, not a top-level class.
             Class<?> ifaceCls;
             try {
                 ifaceCls = Class.forName("vazkii.patchouli.api.PatchouliAPI$IPatchouliAPI");
@@ -95,8 +95,7 @@ public class PatchouliGuideAdapter implements GuideSystemAdapter {
             }
             try {
                 OPEN_BOOK_GUI_SERVER = ifaceCls.getMethod("openBookGUI",
-                        Class.forName("net.minecraft.server.level.ServerPlayer"),
-                        ResourceLocation.class);
+                        ServerPlayer.class, ResourceLocation.class);
             } catch (NoSuchMethodException ignored) {
                 OPEN_BOOK_GUI_SERVER = null;
             }
@@ -107,6 +106,16 @@ public class PatchouliGuideAdapter implements GuideSystemAdapter {
             }
 
             try {
+                Class<?> componentsCls = Class.forName("vazkii.patchouli.common.item.PatchouliDataComponents");
+                Object comp = componentsCls.getField("BOOK").get(null);
+                if (comp instanceof DataComponentType<?> dct) {
+                    BOOK_COMPONENT_REFLECTED = dct;
+                }
+            } catch (Throwable ignored) {
+                BOOK_COMPONENT_REFLECTED = null;
+            }
+
+            try {
                 Class<?> bookRegistryCls = Class.forName("vazkii.patchouli.common.book.BookRegistry");
                 BOOK_REGISTRY_INSTANCE = bookRegistryCls.getField("INSTANCE").get(null);
                 BOOK_REGISTRY_BOOKS = bookRegistryCls.getField("books");
@@ -114,7 +123,9 @@ public class PatchouliGuideAdapter implements GuideSystemAdapter {
                 BOOK_NAME_FIELD = bookCls.getField("name");
                 BOOK_GET_ITEM_METHOD = bookCls.getMethod("getBookItem");
             } catch (Throwable t) {
-                GuideTome.LOGGER.warn("Patchouli present but BookRegistry reflection failed — custom book items and titles will use fallbacks", t);
+                GuideTome.LOGGER.warn(
+                        "Patchouli present but BookRegistry reflection failed — custom book items and titles will use fallbacks",
+                        t);
                 BOOK_REGISTRY_INSTANCE = null;
                 BOOK_REGISTRY_BOOKS = null;
                 BOOK_NAME_FIELD = null;
@@ -149,12 +160,18 @@ public class PatchouliGuideAdapter implements GuideSystemAdapter {
     public Optional<BookKey> identify(ItemStack stack) {
         if (stack == null || stack.isEmpty()) return Optional.empty();
 
-        CompoundTag tag = stack.getTag();
-        if (tag != null && tag.contains(NBT_BOOK_KEY)) {
-            try {
-                ResourceLocation bookId = new ResourceLocation(tag.getString(NBT_BOOK_KEY));
-                return Optional.of(new BookKey(SYSTEM_ID, bookId));
-            } catch (Exception ignored) {
+        ResourceLocation bookId = readBookComponent(stack);
+        if (bookId != null) {
+            return Optional.of(new BookKey(SYSTEM_ID, bookId));
+        }
+
+        // Legacy custom_data fallback if a pack/command attached "patchouli:book" in custom_data.
+        CustomData customData = stack.get(DataComponents.CUSTOM_DATA);
+        if (customData != null && customData.contains(NBT_BOOK_KEY)) {
+            CompoundTag tag = customData.copyTag();
+            ResourceLocation parsed = ResourceLocation.tryParse(tag.getString(NBT_BOOK_KEY));
+            if (parsed != null) {
+                return Optional.of(new BookKey(SYSTEM_ID, parsed));
             }
         }
 
@@ -165,6 +182,16 @@ public class PatchouliGuideAdapter implements GuideSystemAdapter {
         Map<Item, BookKey> map = customItemMap();
         BookKey key = map.get(stack.getItem());
         return key == null ? Optional.empty() : Optional.of(key);
+    }
+
+    private static ResourceLocation readBookComponent(ItemStack stack) {
+        DataComponentType<?> type = BOOK_COMPONENT_REFLECTED;
+        if (type == null && BuiltInRegistries.DATA_COMPONENT_TYPE.containsKey(BOOK_COMPONENT_ID)) {
+            type = BuiltInRegistries.DATA_COMPONENT_TYPE.get(BOOK_COMPONENT_ID);
+        }
+        if (type == null) return null;
+        Object val = stack.get(type);
+        return val instanceof ResourceLocation rl ? rl : null;
     }
 
     private static Map<Item, BookKey> customItemMap() {
@@ -182,12 +209,13 @@ public class PatchouliGuideAdapter implements GuideSystemAdapter {
     @SuppressWarnings("unchecked")
     private static Map<Item, BookKey> buildCustomItemMap() {
         Map<Item, BookKey> result = new HashMap<>();
-        Item genericBook = ForgeRegistries.ITEMS.getValue(GUIDE_BOOK_ITEM);
+        Item genericBook = ItemRefs.resolve(GUIDE_BOOK_ITEM);
         int totalBooks = 0;
         int skippedGeneric = 0;
         int skippedError = 0;
         try {
-            Map<ResourceLocation, ?> books = (Map<ResourceLocation, ?>) BOOK_REGISTRY_BOOKS.get(BOOK_REGISTRY_INSTANCE);
+            Map<ResourceLocation, ?> books =
+                    (Map<ResourceLocation, ?>) BOOK_REGISTRY_BOOKS.get(BOOK_REGISTRY_INSTANCE);
             if (books == null) {
                 GuideTome.LOGGER.warn("Patchouli: BookRegistry.books is null when building custom-item map");
                 return result;
@@ -196,7 +224,10 @@ public class PatchouliGuideAdapter implements GuideSystemAdapter {
             for (Map.Entry<ResourceLocation, ?> entry : books.entrySet()) {
                 ResourceLocation id = entry.getKey();
                 Object bookObj = entry.getValue();
-                if (bookObj == null) { skippedError++; continue; }
+                if (bookObj == null) {
+                    skippedError++;
+                    continue;
+                }
                 try {
                     Object bookStackObj = BOOK_GET_ITEM_METHOD.invoke(bookObj);
                     if (!(bookStackObj instanceof ItemStack bookStack) || bookStack.isEmpty()) {
@@ -210,8 +241,8 @@ public class PatchouliGuideAdapter implements GuideSystemAdapter {
                         continue;
                     }
                     result.put(item, new BookKey(SYSTEM_ID, id));
-                    GuideTome.LOGGER.info("Patchouli: mapped custom book item {} → {}",
-                            ForgeRegistries.ITEMS.getKey(item), id);
+                    GuideTome.LOGGER.info("Patchouli: mapped custom book item {} -> {}",
+                            BuiltInRegistries.ITEM.getKey(item), id);
                 } catch (Throwable perBook) {
                     GuideTome.LOGGER.warn("Patchouli: failed to resolve stack for book {}", id, perBook);
                     skippedError++;
@@ -225,14 +256,8 @@ public class PatchouliGuideAdapter implements GuideSystemAdapter {
         return result;
     }
 
-    /**
-     * Decides how {@code key} should be opened. A retained stack this adapter identifies back to the
-     * same key wins; otherwise Patchouli's own stack for the book is tried, again only if it
-     * identifies back to the same key. Either way the generic {@code patchouli:guide_book} item is
-     * rejected: replaying its {@code use()} would only open the same GUI twice.
-     */
     public OpenPlan describeOpen(BookKey key, ItemStack retained) {
-        Item genericBook = ForgeRegistries.ITEMS.getValue(GUIDE_BOOK_ITEM);
+        Item genericBook = ItemRefs.resolve(GUIDE_BOOK_ITEM);
         return resolveNativeOpener(key, retained, this::identify,
                         PatchouliGuideAdapter::canonicalStack,
                         stack -> genericBook != null && stack.getItem() == genericBook)
@@ -240,11 +265,6 @@ public class PatchouliGuideAdapter implements GuideSystemAdapter {
                 .orElseGet(() -> new OpenPlan(OpenStrategy.PATCHOULI_DIRECT, ItemStack.EMPTY));
     }
 
-    /**
-     * Pure resolution of the opener stack, with every lookup injected so it can be tested without
-     * Patchouli. A book id is never resolved against the item registry: only a stack that identifies
-     * back to {@code key} through this adapter is ever accepted.
-     */
     static Optional<ItemStack> resolveNativeOpener(BookKey key, ItemStack retained,
                                                    Function<ItemStack, Optional<BookKey>> identify,
                                                    Function<ResourceLocation, ItemStack> canonical,
@@ -265,12 +285,10 @@ public class PatchouliGuideAdapter implements GuideSystemAdapter {
         return Optional.of(candidate);
     }
 
-    /** Patchouli's own stack for a book id, copied as in {@link #displayIcon}; EMPTY on any failure. */
     private static ItemStack canonicalStack(ResourceLocation bookId) {
         if (!AVAILABLE || GET_BOOK_STACK == null) return ItemStack.EMPTY;
         try {
             Object result = GET_BOOK_STACK.invoke(API_INSTANCE, bookId);
-            // Copy: Patchouli owns the returned stack and the simulated use must not mutate it.
             if (result instanceof ItemStack s && !s.isEmpty()) return s.copy();
         } catch (Throwable t) {
             GuideTome.LOGGER.warn("Patchouli: getBookStack failed for {}", bookId, t);
@@ -287,7 +305,7 @@ public class PatchouliGuideAdapter implements GuideSystemAdapter {
     public void open(BookKey key, Player clientPlayer, ItemStack retained) {
         OpenPlan plan = describeOpen(key, retained);
         if (plan.strategy() == OpenStrategy.NATIVE_ITEM_USE) {
-            com.otectus.guidetome.impl.UseSimulator.simulateClientUse(plan.opener(), clientPlayer);
+            UseSimulator.simulateClientUse(plan.opener(), clientPlayer);
             return;
         }
         openDirect(key, clientPlayer);
@@ -299,8 +317,6 @@ public class PatchouliGuideAdapter implements GuideSystemAdapter {
                     Component.translatable("guidetome.patchouli_missing"), false);
             return;
         }
-        // The screen runs client-side with a LocalPlayer; Patchouli's 1-arg openBookGUI
-        // is the client entry point. The 2-arg server variant would reject a LocalPlayer.
         Method target = OPEN_BOOK_GUI_CLIENT != null ? OPEN_BOOK_GUI_CLIENT : OPEN_BOOK_GUI_SERVER;
         if (target == null) {
             clientPlayer.displayClientMessage(
@@ -320,26 +336,17 @@ public class PatchouliGuideAdapter implements GuideSystemAdapter {
         }
     }
 
-    /**
-     * Direct opening happens entirely client-side, so there is nothing for the server to do; the
-     * inherited default is not used because it would resolve a <em>book</em> id against the item
-     * registry (e.g. {@code botania:lexicon} is both a book id and a real item) and replay an
-     * unrelated item. Native use is only ever run on a stack this adapter itself identified back to
-     * the same key, so that danger cannot occur here.
-     */
     @Override
-    public void openServer(BookKey key, net.minecraft.server.level.ServerPlayer serverPlayer) {
+    public void openServer(BookKey key, ServerPlayer serverPlayer) {
         openServer(key, serverPlayer, ItemStack.EMPTY);
     }
 
     @Override
-    public void openServer(BookKey key, net.minecraft.server.level.ServerPlayer serverPlayer,
-                           ItemStack sourceStack) {
+    public void openServer(BookKey key, ServerPlayer serverPlayer, ItemStack sourceStack) {
         OpenPlan plan = describeOpen(key, sourceStack);
         if (plan.strategy() == OpenStrategy.NATIVE_ITEM_USE) {
-            com.otectus.guidetome.impl.UseSimulator.simulateServerUse(plan.opener(), serverPlayer);
+            UseSimulator.simulateServerUse(plan.opener(), serverPlayer);
         }
-        // PATCHOULI_DIRECT: the client opens the GUI itself, no server action.
     }
 
     @Override
@@ -347,7 +354,8 @@ public class PatchouliGuideAdapter implements GuideSystemAdapter {
         if (AVAILABLE && BOOK_REGISTRY_INSTANCE != null && BOOK_NAME_FIELD != null) {
             try {
                 @SuppressWarnings("unchecked")
-                Map<ResourceLocation, ?> books = (Map<ResourceLocation, ?>) BOOK_REGISTRY_BOOKS.get(BOOK_REGISTRY_INSTANCE);
+                Map<ResourceLocation, ?> books =
+                        (Map<ResourceLocation, ?>) BOOK_REGISTRY_BOOKS.get(BOOK_REGISTRY_INSTANCE);
                 Object book = books == null ? null : books.get(key.bookId());
                 if (book != null) {
                     Object nameObj = BOOK_NAME_FIELD.get(book);
@@ -358,7 +366,7 @@ public class PatchouliGuideAdapter implements GuideSystemAdapter {
             } catch (Throwable ignored) {
             }
         }
-        return Component.literal(com.otectus.guidetome.api.NameFormat.titleCase(key.bookId().getPath()));
+        return Component.literal(NameFormat.titleCase(key.bookId().getPath()));
     }
 
     @Override
@@ -366,12 +374,11 @@ public class PatchouliGuideAdapter implements GuideSystemAdapter {
         if (AVAILABLE && GET_BOOK_STACK != null) {
             try {
                 Object result = GET_BOOK_STACK.invoke(API_INSTANCE, key.bookId());
-                // Copy: Patchouli owns the returned stack and the UI must not mutate it.
                 if (result instanceof ItemStack s && !s.isEmpty()) return s.copy();
             } catch (Throwable t) {
                 GuideTome.LOGGER.warn("Patchouli: getBookStack failed for {}", key, t);
             }
         }
-        return com.otectus.guidetome.impl.ItemRefs.stackOf(GUIDE_BOOK_ITEM);
+        return ItemRefs.stackOf(GUIDE_BOOK_ITEM);
     }
 }

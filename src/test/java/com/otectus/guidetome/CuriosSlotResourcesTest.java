@@ -31,7 +31,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class CuriosSlotResourcesTest {
 
-    private static final Path RESOURCES = Path.of("src", "main", "resources");
+    private static final Path RESOURCES = TestFixtures.projectPath("src", "main", "resources");
     private static final String SLOT = "guide_tome";
     private static final String TOME_ITEM = "guidetome:guide_tome";
 
@@ -98,10 +98,11 @@ class CuriosSlotResourcesTest {
 
     @Test
     void itemTagLivesInTheCuriosNamespaceAndListsTheTome() throws IOException {
-        // The curios:tag validator resolves ItemTags.create(new ResourceLocation("curios", slotId)),
-        // so this file must sit under data/curios/ -- not under this mod's own namespace.
+        // 1.21.1 uses singular datapack tag folders (tags/item). The curios:tag validator resolves
+        // ItemTags.create(ResourceLocation.fromNamespaceAndPath("curios", slotId)), so this file
+        // must sit under data/curios/tags/item/ -- not under this mod's own namespace.
         JsonObject tag = readJson(RESOURCES.resolve(
-                Path.of("data", "curios", "tags", "items", SLOT + ".json")));
+                Path.of("data", "curios", "tags", "item", SLOT + ".json")));
         assertFalse(tag.get("replace").getAsBoolean(), "never clobber another pack's contributions");
         assertTrue(strings(tag.getAsJsonArray("values")).contains(TOME_ITEM));
     }
@@ -133,10 +134,12 @@ class CuriosSlotResourcesTest {
     }
 
     @Test
-    void curiosSupportDegradesToUnavailableWithoutForge() {
-        // This is the crash-without-Curios path: the probe must fail closed rather than let
-        // ModList.get() escape, and it must never classload the Curios-typed integration class.
-        assertFalse(CuriosSupport.isAvailable());
+    void curiosSupportHandlesAbsentCuriosAndNullInputsSafely() {
+        // Must never throw or classload Curios-typed classes when Curios is absent, and must always
+        // guard null inputs cleanly even when Curios is loaded.
+        boolean expectedAvailable = net.neoforged.fml.ModList.get() != null
+                && net.neoforged.fml.ModList.get().isLoaded("curios");
+        assertEquals(expectedAvailable, CuriosSupport.isAvailable());
         assertFalse(CuriosSupport.isTomeEquipped(null));
         assertFalse(CuriosSupport.tryEquip(null, null));
     }

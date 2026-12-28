@@ -28,8 +28,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class LibraryRecoveryTest {
 
-    private static final ResourceLocation HEURISTIC = new ResourceLocation("guidetome", "heuristic");
-    private static final ResourceLocation PATCHOULI = new ResourceLocation("guidetome", "patchouli");
+    private static final ResourceLocation HEURISTIC = ResourceLocation.fromNamespaceAndPath("guidetome", "heuristic");
+    private static final ResourceLocation PATCHOULI = ResourceLocation.fromNamespaceAndPath("guidetome", "patchouli");
 
     @BeforeAll
     static void bootstrap() {
@@ -49,8 +49,8 @@ class LibraryRecoveryTest {
     @Test
     void purgeRemovesEntriesThatBecameGloballyExcluded() {
         GuideTomeData data = new GuideTomeData();
-        BookKey nowExcluded = new BookKey(HEURISTIC, new ResourceLocation("minecraft", "written_book"));
-        BookKey stillFine = new BookKey(HEURISTIC, new ResourceLocation("minecraft", "book"));
+        BookKey nowExcluded = new BookKey(HEURISTIC, ResourceLocation.fromNamespaceAndPath("minecraft", "written_book"));
+        BookKey stillFine = new BookKey(HEURISTIC, ResourceLocation.fromNamespaceAndPath("minecraft", "book"));
         data.unlockBook(nowExcluded, new ItemStack(Items.WRITTEN_BOOK));
         data.unlockBook(stillFine, new ItemStack(Items.BOOK));
         data.toggleFavorite(nowExcluded);
@@ -72,7 +72,7 @@ class LibraryRecoveryTest {
     @Test
     void purgeIsIdempotentAndReportsZeroWhenNothingMatches() {
         GuideTomeData data = new GuideTomeData();
-        data.unlockBook(new BookKey(HEURISTIC, new ResourceLocation("minecraft", "book")),
+        data.unlockBook(new BookKey(HEURISTIC, ResourceLocation.fromNamespaceAndPath("minecraft", "book")),
                 new ItemStack(Items.BOOK));
         AbsorptionPolicy.rebuild(List.of("minecraft:written_book"), List.of());
 
@@ -86,7 +86,7 @@ class LibraryRecoveryTest {
         // A guidetome:patchouli bookId is a *book* id, not an item id, so the only reliable signal
         // is the retained source stack. RT-14.
         GuideTomeData data = new GuideTomeData();
-        BookKey patchouliEntry = new BookKey(PATCHOULI, new ResourceLocation("somemod", "some_book"));
+        BookKey patchouliEntry = new BookKey(PATCHOULI, ResourceLocation.fromNamespaceAndPath("somemod", "some_book"));
         data.unlockBook(patchouliEntry, new ItemStack(Items.WRITTEN_BOOK));
 
         AbsorptionPolicy.rebuild(List.of("minecraft:written_book"), List.of());
@@ -100,7 +100,7 @@ class LibraryRecoveryTest {
     @Test
     void purgeMatchesANamespaceExclusionThroughTheRetainedStack() {
         GuideTomeData data = new GuideTomeData();
-        BookKey entry = new BookKey(PATCHOULI, new ResourceLocation("somemod", "some_book"));
+        BookKey entry = new BookKey(PATCHOULI, ResourceLocation.fromNamespaceAndPath("somemod", "some_book"));
         data.unlockBook(entry, new ItemStack(Items.BOOK));
 
         AbsorptionPolicy.rebuild(List.of(), List.of("minecraft"));
@@ -116,8 +116,8 @@ class LibraryRecoveryTest {
         // The command lists candidates, then removes that same list. Re-scanning at confirm time
         // would let the removed set drift from the set the operator agreed to.
         GuideTomeData data = new GuideTomeData();
-        BookKey a = new BookKey(HEURISTIC, new ResourceLocation("minecraft", "written_book"));
-        BookKey b = new BookKey(HEURISTIC, new ResourceLocation("minecraft", "book"));
+        BookKey a = new BookKey(HEURISTIC, ResourceLocation.fromNamespaceAndPath("minecraft", "written_book"));
+        BookKey b = new BookKey(HEURISTIC, ResourceLocation.fromNamespaceAndPath("minecraft", "book"));
         data.unlockBook(a, new ItemStack(Items.WRITTEN_BOOK));
         data.unlockBook(b, new ItemStack(Items.BOOK));
 
@@ -135,7 +135,7 @@ class LibraryRecoveryTest {
     @Test
     void extractedAndVirtualMarkersAreNotPurgeReasons() {
         GuideTomeData data = new GuideTomeData();
-        BookKey key = new BookKey(HEURISTIC, new ResourceLocation("minecraft", "book"));
+        BookKey key = new BookKey(HEURISTIC, ResourceLocation.fromNamespaceAndPath("minecraft", "book"));
         ItemStack retained = new ItemStack(Items.BOOK);
         AbsorptionPolicy.markExtracted(retained);
         data.unlockBook(key, retained);
@@ -150,7 +150,7 @@ class LibraryRecoveryTest {
     void getBooksIsASnapshotSoCallersCanMutateWhileIterating() {
         GuideTomeData data = new GuideTomeData();
         for (int i = 0; i < 5; i++) {
-            data.unlockBook(new BookKey(HEURISTIC, new ResourceLocation("mod", "book" + i)));
+            data.unlockBook(new BookKey(HEURISTIC, ResourceLocation.fromNamespaceAndPath("mod", "book" + i)));
         }
         // The purge path, the public API and the tome UI all iterate this while the server may be
         // absorbing or removing books. A live unmodifiableCollection view would throw here. RT-13.
@@ -163,7 +163,7 @@ class LibraryRecoveryTest {
     @Test
     void returnedCollectionsAreNotWritable() {
         GuideTomeData data = new GuideTomeData();
-        BookKey key = new BookKey(HEURISTIC, new ResourceLocation("mod", "book"));
+        BookKey key = new BookKey(HEURISTIC, ResourceLocation.fromNamespaceAndPath("mod", "book"));
         data.unlockBook(key);
         data.toggleFavorite(key);
         assertThrows(UnsupportedOperationException.class, () -> data.getBooks().clear());
@@ -173,7 +173,7 @@ class LibraryRecoveryTest {
     @Test
     void clearResetsEveryField() {
         GuideTomeData data = new GuideTomeData();
-        BookKey key = new BookKey(HEURISTIC, new ResourceLocation("mod", "book"));
+        BookKey key = new BookKey(HEURISTIC, ResourceLocation.fromNamespaceAndPath("mod", "book"));
         data.unlockBook(key, new ItemStack(Items.BOOK));
         data.toggleFavorite(key);
         data.setReceivedTome(true);
@@ -193,7 +193,7 @@ class LibraryRecoveryTest {
         // RT-02/RT-12: getValue() would have returned minecraft:air here, so the old code built an
         // ItemStack(AIR). It happened to be empty, but the same lookup elsewhere was not so lucky.
         GuideTomeData data = new GuideTomeData();
-        BookKey orphan = new BookKey(HEURISTIC, new ResourceLocation("removedmod", "removed_guide"));
+        BookKey orphan = new BookKey(HEURISTIC, ResourceLocation.fromNamespaceAndPath("removedmod", "removed_guide"));
         data.unlockBook(orphan);
 
         ItemStack materialized = BookExtraction.materialize(data, orphan);
@@ -205,9 +205,9 @@ class LibraryRecoveryTest {
     @Test
     void materializePrefersTheRetainedStackOverTheRegistryFallback() {
         GuideTomeData data = new GuideTomeData();
-        BookKey key = new BookKey(HEURISTIC, new ResourceLocation("minecraft", "book"));
+        BookKey key = new BookKey(HEURISTIC, ResourceLocation.fromNamespaceAndPath("minecraft", "book"));
         ItemStack source = new ItemStack(Items.WRITTEN_BOOK, 3);
-        source.getOrCreateTag().putString("example:chapter", "two");
+        TestFixtures.putCustomData(source, tag -> tag.putString("example:chapter", "two"));
         data.unlockBook(key, source);
 
         ItemStack materialized = BookExtraction.materialize(data, key);
@@ -215,6 +215,6 @@ class LibraryRecoveryTest {
         assertEquals(Items.WRITTEN_BOOK, materialized.getItem(),
                 "the retained stack wins over the item registered under the book id");
         assertEquals(1, materialized.getCount());
-        assertEquals("two", materialized.getTag().getString("example:chapter"));
+        assertEquals("two", TestFixtures.customData(materialized).getString("example:chapter"));
     }
 }

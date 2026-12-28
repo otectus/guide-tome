@@ -10,8 +10,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Rarity;
 import net.minecraft.world.level.Level;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.fml.DistExecutor;
+import net.neoforged.fml.loading.FMLEnvironment;
 
 public class GuideTomeItem extends Item {
 
@@ -31,9 +30,8 @@ public class GuideTomeItem extends Item {
             }
             return InteractionResultHolder.sidedSuccess(stack, level.isClientSide());
         }
-        if (level.isClientSide()) {
-            DistExecutor.unsafeRunWhenOn(Dist.CLIENT,
-                    () -> com.otectus.guidetome.client.ClientHooks::openGuideTomeScreen);
+        if (level.isClientSide() && FMLEnvironment.dist.isClient()) {
+            com.otectus.guidetome.client.ClientHooks.openGuideTomeScreen();
         }
         return InteractionResultHolder.sidedSuccess(stack, level.isClientSide());
     }

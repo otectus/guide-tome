@@ -1,19 +1,15 @@
 package com.otectus.guidetome.client;
 
 import com.otectus.guidetome.GuideTome;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 
 /**
  * Resets client-only state when the player leaves a world or server.
- *
- * <p>Without this the static {@link ClientDataCache} survives a disconnect, so after quitting to the
- * menu and joining a different world the tome UI can list — and act on — the previous world's
- * library during the window between joining and the login {@code SyncDataPacket} arriving.
  */
-@Mod.EventBusSubscriber(modid = GuideTome.MOD_ID, value = Dist.CLIENT)
+@EventBusSubscriber(modid = GuideTome.MOD_ID, value = Dist.CLIENT)
 public final class ClientLifecycleHandler {
 
     private ClientLifecycleHandler() {}

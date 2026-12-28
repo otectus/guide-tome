@@ -28,9 +28,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class LangKeysTest {
 
-    private static final Path SOURCES = Path.of("src", "main", "java");
+    private static final Path SOURCES = TestFixtures.projectPath("src", "main", "java");
     private static final Path LANG =
-            Path.of("src", "main", "resources", "assets", "guidetome", "lang", "en_us.json");
+            TestFixtures.projectPath("src", "main", "resources", "assets", "guidetome", "lang", "en_us.json");
 
     /**
      * Keys this mod is responsible for. Anything outside these prefixes belongs to vanilla or

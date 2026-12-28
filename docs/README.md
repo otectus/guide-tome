@@ -2,6 +2,8 @@
 
 **One tome. Every manual.** Guide Tome (`guidetome`) gives every player a single, persistent library book that absorbs modded guide books into a searchable UI and opens their original manuals on demand.
 
+*Verified for **Guide Tome `1.0.4`** · **Minecraft `1.21.1`** · **NeoForge `21.1.150+`** · **Java `21`** · **Protocol `6`**.*
+
 ## For players
 
 Read [Getting Started](GETTING_STARTED.md) first; each page below covers one part of the mod in detail.

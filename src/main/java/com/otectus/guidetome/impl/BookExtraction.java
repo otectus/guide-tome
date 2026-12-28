@@ -3,16 +3,14 @@ package com.otectus.guidetome.impl;
 import com.otectus.guidetome.GuideTome;
 import com.otectus.guidetome.GuideTomeConfig;
 import com.otectus.guidetome.api.BookKey;
-import com.otectus.guidetome.api.GuideSystemAdapter;
-import com.otectus.guidetome.api.IGuideTomeData;
 import com.otectus.guidetome.api.GuideTomeAPI;
+import com.otectus.guidetome.api.IGuideTomeData;
 import com.otectus.guidetome.capability.GuideTomeCapabilities;
 import com.otectus.guidetome.event.CapabilityEvents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-
 
 /** Server-authoritative materialization of one virtual library entry. */
 public final class BookExtraction {
@@ -33,7 +31,7 @@ public final class BookExtraction {
             return Result.DISABLED;
         }
 
-        IGuideTomeData data = player.getCapability(GuideTomeCapabilities.PLAYER_DATA).orElse(null);
+        IGuideTomeData data = GuideTomeCapabilities.get(player).orElse(null);
         if (data == null || !data.hasBook(key)) {
             player.displayClientMessage(Component.translatable("guidetome.extract.not_unlocked"), false);
             return Result.NOT_UNLOCKED;
@@ -73,10 +71,6 @@ public final class BookExtraction {
         return Result.EXTRACTED;
     }
 
-    /**
-     * Rebuilds the physical item without mutating retained data. Current saves use the exact
-     * absorbed stack; legacy key-only saves fall back to the adapter icon, then the book id.
-     */
     public static ItemStack materialize(IGuideTomeData data, BookKey key) {
         ItemStack retained = data.getBookStack(key);
         if (!retained.isEmpty()) {
@@ -97,11 +91,6 @@ public final class BookExtraction {
             GuideTome.LOGGER.warn("Adapter failed to materialize legacy book {}", key, t);
         }
 
-        // Last resort: treat the book id as an item registry id. This is only meaningful for
-        // item-identity systems (heuristic, tagged, config, datapack, ItemBasedAdapter). For a
-        // system whose bookId is not an item id — Patchouli's is a book id — a coincidental match
-        // would hand back an unrelated item, so the fallback is logged rather than silent.
-        // ItemRefs, not getValue(): the latter returns minecraft:air for an unregistered id.
         Item item = ItemRefs.resolve(key.bookId());
         if (item == null) return ItemStack.EMPTY;
         GuideTome.LOGGER.warn(

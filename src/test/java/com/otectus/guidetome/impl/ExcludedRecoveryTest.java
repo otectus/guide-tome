@@ -34,8 +34,8 @@ class ExcludedRecoveryTest {
     }
 
     private static BookKey key(String path) {
-        return new BookKey(new ResourceLocation("guidetome", "test"),
-                new ResourceLocation("guidetome", path));
+        return new BookKey(ResourceLocation.fromNamespaceAndPath("guidetome", "test"),
+                ResourceLocation.fromNamespaceAndPath("guidetome", path));
     }
 
     private static List<AbsorptionPolicy.ExcludedEntry> entries(BookKey... keys) {

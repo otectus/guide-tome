@@ -2,7 +2,7 @@ package com.otectus.guidetome.api;
 
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.common.util.INBTSerializable;
+import net.neoforged.neoforge.common.util.INBTSerializable;
 
 import java.util.Collection;
 
@@ -13,7 +13,7 @@ public interface IGuideTomeData extends INBTSerializable<CompoundTag> {
     /** @return true if the book was newly unlocked; false if already present. */
     boolean unlockBook(BookKey key);
 
-    /** Unlocks a book while retaining the identifying stack and its opening NBT. */
+    /** Unlocks a book while retaining the identifying stack and its opening data components. */
     boolean unlockBook(BookKey key, ItemStack sourceStack);
 
     /** A defensive copy of the retained stack, or {@link ItemStack#EMPTY}. */

@@ -6,33 +6,33 @@ import com.otectus.guidetome.api.GuideSystemAdapter;
 import com.otectus.guidetome.api.GuideTomeAPI;
 import com.otectus.guidetome.impl.AdapterRegistry;
 import com.otectus.guidetome.impl.ItemRefs;
+import com.otectus.guidetome.integration.curios.CuriosSupport;
+import com.otectus.guidetome.integration.guideme.GuideMeIntegration;
+import com.otectus.guidetome.integration.ironsspellbooks.IronsSpellbooksDetector;
+import com.otectus.guidetome.integration.modonomicon.ModonomiconIntegration;
 import com.otectus.guidetome.integration.patchouli.PatchouliIntegration;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraftforge.fml.ModList;
-import net.minecraftforge.registries.ForgeRegistries;
+import net.neoforged.fml.ModList;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
- * Central point for registering built-in adapters. Third-party mods should
- * register via {@link GuideTomeAPI#registerAdapter} or IMC rather than adding
- * entries here.
+ * Central point for registering built-in adapters. Third-party mods should register via
+ * {@link GuideTomeAPI#registerAdapter} or IMC rather than adding entries here.
  */
 public final class ModIntegrations {
 
     private ModIntegrations() {}
 
-    /**
-     * Set once {@link #setupAll()} has run. Before that point the item registry may not be fully
-     * populated and the built-in adapters are not registered yet, so a config load must not try to
-     * rebuild the config-derived adapter set.
-     */
     private static volatile boolean ready = false;
 
     public static boolean isReady() {
@@ -41,17 +41,18 @@ public final class ModIntegrations {
 
     public static void setupAll() {
         PatchouliIntegration.setup();
+        GuideMeIntegration.setup();
+        ModonomiconIntegration.setup();
+        registerArsNouveau();
         registerTinkers();
-        registerBetterAnimalsPlus();
         registerMca();
         registerImmersiveEngineering();
         registerIntegratedDynamics();
         registerEvilCraft();
-        registerModonomicon();
         registerTaggedGuideBooks();
         registerVanillaBooks();
-        com.otectus.guidetome.integration.curios.CuriosSupport.setup();
-        com.otectus.guidetome.integration.ironsspellbooks.IronsSpellbooksDetector.install();
+        CuriosSupport.setup();
+        IronsSpellbooksDetector.install();
         applyConfigAdapters();
         ready = true;
 
@@ -60,6 +61,17 @@ public final class ModIntegrations {
                 .map(a -> a.systemId().toString())
                 .collect(Collectors.joining(", "));
         GuideTome.LOGGER.info("Guide Tome: registered {} guide-book adapter(s): [{}]", adapters.size(), ids);
+    }
+
+    /**
+     * In Minecraft 1.21.1 (Ars Nouveau 5.x), the Worn Notebook migrated off Patchouli to Ars
+     * Nouveau's own built-in documentation UI ({@code WornNotebook#use}). Because
+     * {@code ars_nouveau} stays in {@code bookBlocklistMods} to protect spell books from the
+     * heuristic, register {@code ars_nouveau:worn_notebook} explicitly at priority 100.
+     */
+    private static void registerArsNouveau() {
+        if (!ModList.get().isLoaded("ars_nouveau")) return;
+        registerSimpleBook("ars_nouveau", "worn_notebook", "ars_nouveau");
     }
 
     private static void registerTinkers() {
@@ -73,37 +85,38 @@ public final class ModIntegrations {
     }
 
     private static void registerTinkersBook(String path, String displayName) {
-        ResourceLocation itemId = new ResourceLocation("tconstruct", path);
+        ResourceLocation itemId = ResourceLocation.fromNamespaceAndPath("tconstruct", path);
         if (!ItemRefs.exists(itemId)) {
             GuideTome.LOGGER.debug("Tinkers book item missing, skipping: {}", itemId);
             return;
         }
         var adapter = new ItemBasedAdapter(
-                new ResourceLocation(GuideTome.MOD_ID, "tinkers/" + path),
+                GuideTome.id("tinkers/" + path),
                 itemId,
                 Component.literal(displayName));
         GuideTomeAPI.registerAdapter(adapter);
         GuideTome.LOGGER.info("Registered Tinkers adapter for {}", itemId);
     }
 
-    private static void registerBetterAnimalsPlus() {
-        if (!ModList.get().isLoaded("betteranimalsplus")) return;
-        registerSimpleBook("betteranimalsplus", "animal_dictionary", "betteranimalsplus");
-    }
-
     /**
-     * MCA exposes many lore books ({@code mca:book_*}) plus a few others. Scan the registry
-     * rather than hard-coding the list, which varies across MCA versions.
+     * MCA exposes many lore books ({@code mca:book_*}) plus a few others. Scan the registry rather
+     * than hard-coding the list, which varies across MCA versions.
      */
     private static void registerMca() {
         if (!ModList.get().isLoaded("mca")) return;
         int count = 0;
-        for (ResourceLocation id : ForgeRegistries.ITEMS.getKeys()) {
+        for (ResourceLocation id : BuiltInRegistries.ITEM.keySet()) {
             if (!"mca".equals(id.getNamespace())) continue;
             String p = id.getPath();
             if (p.contains("book") || p.contains("family_tree") || p.contains("dictionary")
                     || p.contains("registry")) {
-                if (registerSimpleBook(id.getNamespace(), p, "mca")) count++;
+                var item = ItemRefs.resolve(id);
+                if (item != null) {
+                    GuideTomeAPI.registerAdapter(new McaBookAdapter(
+                            GuideTome.id("mca/" + p), id, item.getDescription().copy()));
+                    GuideTome.LOGGER.info("Registered mca adapter for {}", id);
+                    count++;
+                }
             }
         }
         GuideTome.LOGGER.info("Registered {} MCA book adapter(s)", count);
@@ -111,48 +124,28 @@ public final class ModIntegrations {
 
     private static void registerImmersiveEngineering() {
         if (!ModList.get().isLoaded("immersiveengineering")) return;
-        // Single-item manual that opens its GUI via use() — ItemBasedAdapter + UseSimulator suffices.
         registerSimpleBook("immersiveengineering", "manual", "immersiveengineering");
     }
 
     private static void registerIntegratedDynamics() {
         if (!ModList.get().isLoaded("integrateddynamics")) return;
-        // Undetectable by name: the guide is "on_the_dynamics_of_integration", with no book keyword.
         registerSimpleBook("integrateddynamics", "on_the_dynamics_of_integration", "integrateddynamics");
     }
 
     private static void registerEvilCraft() {
         if (!ModList.get().isLoaded("evilcraft")) return;
-        // Same CyclopsCore info-book infrastructure as Integrated Dynamics, and equally unnamed.
         registerSimpleBook("evilcraft", "origins_of_darkness", "evilcraft");
     }
 
-    /**
-     * Modonomicon registers a distinct book item per book; scan its namespace for book-like items
-     * (mirrors {@link #registerMca}) rather than hard-coding a list that varies per pack.
-     */
-    private static void registerModonomicon() {
-        if (!ModList.get().isLoaded("modonomicon")) return;
-        int count = 0;
-        for (ResourceLocation id : ForgeRegistries.ITEMS.getKeys()) {
-            if (!"modonomicon".equals(id.getNamespace())) continue;
-            String p = id.getPath();
-            if (p.contains("book") || p.equals("modonomicon")) {
-                if (registerSimpleBook(id.getNamespace(), p, "modonomicon")) count++;
-            }
-        }
-        GuideTome.LOGGER.info("Registered {} Modonomicon book adapter(s)", count);
-    }
-
-    static boolean registerSimpleBook(String namespace, String path, String systemPrefix) {
-        ResourceLocation itemId = new ResourceLocation(namespace, path);
+    public static boolean registerSimpleBook(String namespace, String path, String systemPrefix) {
+        ResourceLocation itemId = ResourceLocation.fromNamespaceAndPath(namespace, path);
         var item = ItemRefs.resolve(itemId);
         if (item == null) {
             GuideTome.LOGGER.debug("{} book item missing, skipping: {}", systemPrefix, itemId);
             return false;
         }
         var adapter = new ItemBasedAdapter(
-                new ResourceLocation(GuideTome.MOD_ID, systemPrefix + "/" + path),
+                GuideTome.id(systemPrefix + "/" + path),
                 itemId,
                 item.getDescription().copy());
         GuideTomeAPI.registerAdapter(adapter);
@@ -160,43 +153,27 @@ public final class ModIntegrations {
         return true;
     }
 
-    /**
-     * Display/open/extract support for the vanilla book family. The adapter never claims a stack --
-     * its identify() is always empty -- so registering it cannot change what ambient absorption
-     * takes. It exists so the tome GUI can name, draw and open a vanilla book that the crafting
-     * recipe filed, and so extraction can hand the exact item back.
-     */
     private static void registerVanillaBooks() {
         GuideTomeAPI.registerAdapter(new VanillaBookAdapter());
         GuideTome.LOGGER.info("Guide Tome: vanilla book adapter registered (display/extract only)");
     }
 
     private static void registerTaggedGuideBooks() {
-        GuideTomeAPI.registerAdapter(
-                new TaggedGuideBookAdapter(new ResourceLocation(GuideTome.MOD_ID, "tagged")));
+        GuideTomeAPI.registerAdapter(new TaggedGuideBookAdapter(GuideTome.id("tagged")));
         GuideTome.LOGGER.info("Guide Tome: #guidetome:guide_books tag adapter registered");
     }
 
-    /**
-     * Rebuilds every adapter derived from the common config — the {@code extraBookItemIds} entries
-     * and the keyword catch-all — and swaps the whole set into the registry atomically.
-     *
-     * <p>Called from {@link #setupAll()} and again on every common-config load/reload, so those five
-     * options behave like the {@code absorbExclusion*} options next to them instead of silently
-     * requiring a restart. Because the set is replaced wholesale, turning {@code absorbUnknownBooks}
-     * off removes the catch-all and deleting an {@code extraBookItemIds} entry removes its adapter.
-     */
     public static void applyConfigAdapters() {
-        List<GuideSystemAdapter> built = new java.util.ArrayList<>();
+        List<GuideSystemAdapter> built = new ArrayList<>();
         built.addAll(buildConfigBookAdapters());
         buildHeuristicAdapter().ifPresent(built::add);
         AdapterRegistry.get().setConfigAdapters(built);
     }
 
-    private static java.util.Optional<GuideSystemAdapter> buildHeuristicAdapter() {
+    private static Optional<GuideSystemAdapter> buildHeuristicAdapter() {
         if (!GuideTomeConfig.COMMON.absorbUnknownBooks.get()) {
             GuideTome.LOGGER.info("Guide Tome: keyword catch-all disabled (absorbUnknownBooks=false)");
-            return java.util.Optional.empty();
+            return Optional.empty();
         }
         List<String> keywords = GuideTomeConfig.COMMON.bookKeywords.get().stream()
                 .map(s -> s.toLowerCase(Locale.ROOT))
@@ -207,19 +184,11 @@ public final class ModIntegrations {
                 effectiveBlockedNamespaces(GuideTomeConfig.COMMON.bookBlocklistMods.get());
         GuideTome.LOGGER.info("Guide Tome: keyword catch-all active ({} keyword(s), {} item(s) + {} mod(s) blocked)",
                 keywords.size(), blocklist.size(), blockedNamespaces.size());
-        return java.util.Optional.of(new HeuristicBookAdapter(
-                new ResourceLocation(GuideTome.MOD_ID, AdapterRegistry.HEURISTIC_PATH),
+        return Optional.of(new HeuristicBookAdapter(
+                GuideTome.id(AdapterRegistry.HEURISTIC_PATH),
                 keywords, blocklist, blockedNamespaces));
     }
 
-    /**
-     * The heuristic's item blocklist: the built-in defaults plus whatever the user configured.
-     *
-     * <p>Unioned rather than replaced for the same reason {@link
-     * com.otectus.guidetome.impl.AbsorptionPolicy#rebuild} unions its own defaults — Forge leaves an
-     * existing TOML alone when a later release adds entries, so a pack upgraded from an older
-     * version would otherwise silently lose every default added since it was created.
-     */
     static Set<ResourceLocation> effectiveBlocklist(Collection<? extends String> configured) {
         Set<ResourceLocation> result = new HashSet<>();
         parseInto(GuideTomeConfig.DEFAULT_BOOK_BLOCKLIST, result);
@@ -227,7 +196,6 @@ public final class ModIntegrations {
         return result;
     }
 
-    /** {@link #effectiveBlocklist} for namespaces. */
     static Set<String> effectiveBlockedNamespaces(Collection<? extends String> configured) {
         Set<String> result = new HashSet<>(GuideTomeConfig.DEFAULT_BOOK_BLOCKLIST_MODS);
         if (configured != null) result.addAll(configured);
@@ -247,7 +215,7 @@ public final class ModIntegrations {
     }
 
     private static List<GuideSystemAdapter> buildConfigBookAdapters() {
-        List<GuideSystemAdapter> result = new java.util.ArrayList<>();
+        List<GuideSystemAdapter> result = new ArrayList<>();
         List<? extends String> entries = GuideTomeConfig.COMMON.extraBookItemIds.get();
         if (entries == null || entries.isEmpty()) return result;
         for (String raw : entries) {
@@ -256,8 +224,6 @@ public final class ModIntegrations {
                 GuideTome.LOGGER.warn("extraBookItemIds: invalid ResourceLocation '{}', skipping", raw);
                 continue;
             }
-            // ItemRefs, not getValue(): ForgeRegistries.ITEMS returns minecraft:air for an unknown
-            // id, so a plain null check would silently register an adapter named "Air".
             var item = ItemRefs.resolve(itemId);
             if (item == null) {
                 GuideTome.LOGGER.warn("extraBookItemIds: item '{}' is not registered, skipping", itemId);
@@ -265,7 +231,7 @@ public final class ModIntegrations {
             }
             String path = itemId.getNamespace() + "/" + itemId.getPath();
             result.add(new ItemBasedAdapter(
-                    new ResourceLocation(GuideTome.MOD_ID, AdapterRegistry.CONFIG_PREFIX + path),
+                    GuideTome.id(AdapterRegistry.CONFIG_PREFIX + path),
                     itemId,
                     item.getDescription().copy()));
             GuideTome.LOGGER.info("Registered config-defined book adapter for {}", itemId);

@@ -1,20 +1,32 @@
 package com.otectus.guidetome.capability;
 
+import com.otectus.guidetome.GuideTome;
 import com.otectus.guidetome.api.BookKey;
 import com.otectus.guidetome.api.IGuideTomeData;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.world.item.ItemStack;
+import org.jetbrains.annotations.UnknownNullability;
 
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 
 public class GuideTomeData implements IGuideTomeData {
 
     private final LinkedHashSet<BookKey> books = new LinkedHashSet<>();
-    private final java.util.LinkedHashMap<BookKey, ItemStack> bookStacks = new java.util.LinkedHashMap<>();
+    private final LinkedHashMap<BookKey, ItemStack> bookStacks = new LinkedHashMap<>();
+    /**
+     * Raw serialized stack tags for entries whose item or data component could not be parsed on
+     * load (for example, while an optional guidebook mod is temporarily uninstalled). Retaining the
+     * raw NBT prevents saving the world from silently destroying recoverable book data while the
+     * mod is absent; once the mod returns, the next load parses the original stack cleanly.
+     */
+    private final LinkedHashMap<BookKey, CompoundTag> unparsedBookStacks = new LinkedHashMap<>();
     private final LinkedHashSet<BookKey> favorites = new LinkedHashSet<>();
     private boolean receivedTome = false;
     private int stashedTomes = 0;
@@ -37,6 +49,7 @@ public class GuideTomeData implements IGuideTomeData {
             ItemStack retained = sourceStack.copy();
             retained.setCount(1);
             bookStacks.put(key, retained);
+            unparsedBookStacks.remove(key);
         }
         return added;
     }
@@ -47,10 +60,16 @@ public class GuideTomeData implements IGuideTomeData {
         return stack == null ? ItemStack.EMPTY : stack.copy();
     }
 
+    /** True when this entry has preserved raw NBT from a currently-unavailable item or component. */
+    public boolean hasUnparsedStack(BookKey key) {
+        return unparsedBookStacks.containsKey(key);
+    }
+
     @Override
     public boolean lockBook(BookKey key) {
         favorites.remove(key); // a locked book can't stay favorited
         bookStacks.remove(key);
+        unparsedBookStacks.remove(key);
         return books.remove(key);
     }
 
@@ -63,6 +82,7 @@ public class GuideTomeData implements IGuideTomeData {
     public void clear() {
         books.clear();
         bookStacks.clear();
+        unparsedBookStacks.clear();
         favorites.clear();
         receivedTome = false;
         stashedTomes = 0;
@@ -71,9 +91,9 @@ public class GuideTomeData implements IGuideTomeData {
 
     /**
      * An immutable snapshot, not a live view. Callers (the public API, the tome UI, commands, the
-     * policy purge) frequently iterate this while the server absorbs or removes a book; a
-     * {@code unmodifiableCollection} wrapper would still throw {@link java.util.ConcurrentModificationException}
-     * and would silently change under the caller.
+     * policy purge) frequently iterate this while the server absorbs or removes a book; an
+     * {@code unmodifiableCollection} wrapper would still throw
+     * {@link java.util.ConcurrentModificationException} and would silently change under the caller.
      */
     @Override
     public Collection<BookKey> getBooks() {
@@ -133,8 +153,16 @@ public class GuideTomeData implements IGuideTomeData {
     public void copyFrom(IGuideTomeData other) {
         this.books.clear();
         this.bookStacks.clear();
+        this.unparsedBookStacks.clear();
         for (BookKey key : other.getBooks()) {
             unlockBook(key, other.getBookStack(key));
+        }
+        if (other instanceof GuideTomeData impl) {
+            for (Map.Entry<BookKey, CompoundTag> entry : impl.unparsedBookStacks.entrySet()) {
+                if (this.books.contains(entry.getKey()) && !this.bookStacks.containsKey(entry.getKey())) {
+                    this.unparsedBookStacks.put(entry.getKey(), entry.getValue().copy());
+                }
+            }
         }
         this.favorites.clear();
         this.favorites.addAll(other.getFavorites());
@@ -143,15 +171,50 @@ public class GuideTomeData implements IGuideTomeData {
         this.absorptionPaused = other.isAbsorptionPaused();
     }
 
+    /** Replaces the entire in-memory state from an authoritative network sync payload. */
+    public void applySync(List<Map.Entry<BookKey, ItemStack>> syncedBooks,
+                          List<BookKey> syncedFavorites,
+                          boolean receivedTome,
+                          int stashedTomes,
+                          boolean absorptionPaused) {
+        clear();
+        for (Map.Entry<BookKey, ItemStack> entry : syncedBooks) {
+            if (entry.getKey() != null) {
+                unlockBook(entry.getKey(), entry.getValue() == null ? ItemStack.EMPTY : entry.getValue());
+            }
+        }
+        for (BookKey fav : syncedFavorites) {
+            if (fav != null && books.contains(fav)) {
+                favorites.add(fav);
+            }
+        }
+        this.receivedTome = receivedTome;
+        this.stashedTomes = Math.max(0, stashedTomes);
+        this.absorptionPaused = absorptionPaused;
+    }
+
     @Override
-    public CompoundTag serializeNBT() {
+    public @UnknownNullability CompoundTag serializeNBT(HolderLookup.Provider provider) {
         CompoundTag tag = new CompoundTag();
         ListTag list = new ListTag();
         for (BookKey key : books) {
             CompoundTag entry = key.toNbt();
             ItemStack stack = bookStacks.get(key);
             if (stack != null && !stack.isEmpty()) {
-                entry.put("stack", stack.save(new CompoundTag()));
+                try {
+                    entry.put("stack", stack.save(provider));
+                } catch (Throwable t) {
+                    GuideTome.LOGGER.warn("Guide Tome: failed to serialize retained stack for {}; keeping key", key, t);
+                    CompoundTag fallback = unparsedBookStacks.get(key);
+                    if (fallback != null) {
+                        entry.put("stack", fallback.copy());
+                    }
+                }
+            } else {
+                CompoundTag preserved = unparsedBookStacks.get(key);
+                if (preserved != null) {
+                    entry.put("stack", preserved.copy());
+                }
             }
             list.add(entry);
         }
@@ -168,18 +231,32 @@ public class GuideTomeData implements IGuideTomeData {
     }
 
     @Override
-    public void deserializeNBT(CompoundTag tag) {
+    public void deserializeNBT(HolderLookup.Provider provider, CompoundTag tag) {
         books.clear();
         bookStacks.clear();
+        unparsedBookStacks.clear();
         ListTag list = tag.getList("books", Tag.TAG_COMPOUND);
         for (int i = 0; i < list.size(); i++) {
             // Skip malformed entries instead of letting one bad key abort the whole load;
             // the LinkedHashSet handles duplicates automatically.
             CompoundTag entry = list.getCompound(i);
             BookKey.fromNbt(entry).ifPresent(key -> {
-                ItemStack stack = entry.contains("stack", Tag.TAG_COMPOUND)
-                        ? ItemStack.of(entry.getCompound("stack")) : ItemStack.EMPTY;
-                unlockBook(key, stack);
+                if (entry.contains("stack", Tag.TAG_COMPOUND)) {
+                    CompoundTag stackTag = entry.getCompound("stack");
+                    ItemStack parsed = parseRetainedStack(provider, key, stackTag);
+                    if (!parsed.isEmpty()) {
+                        unlockBook(key, parsed);
+                    } else {
+                        unlockBook(key);
+                        // Preserve raw NBT while an optional mod or component is temporarily absent
+                        // so re-saving does not silently destroy recoverable item data.
+                        if (!bookStacks.containsKey(key) && !stackTag.isEmpty()) {
+                            unparsedBookStacks.put(key, stackTag.copy());
+                        }
+                    }
+                } else {
+                    unlockBook(key);
+                }
             });
         }
         favorites.clear();
@@ -189,9 +266,28 @@ public class GuideTomeData implements IGuideTomeData {
             BookKey.fromNbt(favs.getCompound(i)).filter(books::contains).ifPresent(favorites::add);
         }
         this.receivedTome = tag.getBoolean("receivedTome");
-        this.stashedTomes = tag.getInt("stashedTomes");
+        this.stashedTomes = Math.max(0, tag.getInt("stashedTomes"));
         // Absent in saves written before 0.9.0; getBoolean answers false, which is the intended
         // default for an upgraded world.
         this.absorptionPaused = tag.getBoolean("absorptionPaused");
+    }
+
+    private static ItemStack parseRetainedStack(HolderLookup.Provider provider, BookKey key,
+                                                CompoundTag stackTag) {
+        if (stackTag == null || stackTag.isEmpty()) return ItemStack.EMPTY;
+        try {
+            return ItemStack.parse(provider, stackTag).orElseGet(() -> {
+                GuideTome.LOGGER.warn(
+                        "Guide Tome: retained stack for {} could not be resolved (missing mod or incompatible data); "
+                                + "preserving raw data until the item is available again",
+                        key);
+                return ItemStack.EMPTY;
+            });
+        } catch (Throwable t) {
+            GuideTome.LOGGER.warn(
+                    "Guide Tome: failed to parse retained stack for {}; preserving raw data",
+                    key, t);
+            return ItemStack.EMPTY;
+        }
     }
 }

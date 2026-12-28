@@ -10,19 +10,20 @@ import com.otectus.guidetome.impl.AbsorptionPolicy;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.event.entity.player.PlayerContainerEvent;
-import net.minecraftforge.event.entity.player.PlayerEvent;
-import net.minecraftforge.event.server.ServerStoppedEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.entity.player.PlayerContainerEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.server.ServerStoppedEvent;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
-@Mod.EventBusSubscriber(modid = GuideTome.MOD_ID)
+@EventBusSubscriber(modid = GuideTome.MOD_ID)
 public final class ServerTickHandler {
 
     /** UUIDs avoid retaining player/world objects when a logout races a deferred creation sweep. */
@@ -31,8 +32,7 @@ public final class ServerTickHandler {
     private ServerTickHandler() {}
 
     @SubscribeEvent
-    public static void onServerTick(TickEvent.ServerTickEvent event) {
-        if (event.phase != TickEvent.Phase.END) return;
+    public static void onServerTick(ServerTickEvent.Post event) {
         if (event.getServer() == null) return;
         int interval = GuideTomeConfig.COMMON.sweepIntervalTicks.get();
         if (interval <= 0) interval = 20;
@@ -60,18 +60,8 @@ public final class ServerTickHandler {
         REQUESTED_SWEEPS.clear();
     }
 
-    /**
-     * Spreads the sweep across the interval instead of running every online player on the same tick.
-     * Each player is still swept exactly once per interval; only the tick it lands on differs, so a
-     * 200-player server does 200/interval sweeps per tick rather than 200 on one tick and none on
-     * the rest. At {@code interval == 1} every player is due every tick, as before.
-     *
-     * <p>Package-private and pure so the distribution can be unit-tested without a server.
-     */
     static boolean isDueThisTick(int tick, int entityId, int interval) {
         if (interval <= 1) return true;
-        // Math.floorMod: entity ids are non-negative in practice, but '%' on a negative id would
-        // yield a negative offset and skew the distribution.
         return Math.floorMod(tick - entityId, interval) == 0;
     }
 
@@ -83,8 +73,6 @@ public final class ServerTickHandler {
     }
 
     public static void sweep(ServerPlayer sp) {
-        // Gated here rather than per-slot so the pause also covers the container-close sweep above,
-        // and so a paused player costs nothing to skip.
         if (GuideTomeAPI.isAbsorptionPaused(sp)) return;
         Inventory inv = sp.getInventory();
         boolean changed = false;
@@ -100,7 +88,7 @@ public final class ServerTickHandler {
         }
     }
 
-    private static boolean scanContainer(ServerPlayer sp, java.util.List<ItemStack> slots) {
+    private static boolean scanContainer(ServerPlayer sp, List<ItemStack> slots) {
         boolean changed = false;
         for (int i = 0; i < slots.size(); i++) {
             ItemStack stack = slots.get(i);
@@ -131,13 +119,11 @@ public final class ServerTickHandler {
         return true;
     }
 
-    /** Attempts one store without mutating the source and answers how much the caller may remove. */
     private static int consumeCount(ServerPlayer sp, ItemStack stack) {
         Optional<BookKey> maybe = GuideTomeAPI.identify(stack);
         if (maybe.isEmpty()) return 0;
         UnlockResult result = GuideTomeAPI.unlockBook(sp, maybe.get(), stack);
         AbsorptionLog.decision("sweep", stack, maybe, result);
-        // FAILED and ALREADY_HAD stay physical; a later scan may retry only a failed store.
         return AbsorptionPolicy.consumptionFor(result, stack.getCount());
     }
 }

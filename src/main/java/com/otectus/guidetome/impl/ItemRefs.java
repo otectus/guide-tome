@@ -1,26 +1,17 @@
 package com.otectus.guidetome.impl;
 
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.registries.ForgeRegistries;
-
 import org.jetbrains.annotations.Nullable;
 
 /**
  * Safe registry lookups for item ids.
  *
- * <p><b>Why this exists.</b> {@code ForgeRegistries.ITEMS} is a defaulted registry: for an id that
- * is not registered, {@link net.minecraftforge.registries.IForgeRegistry#getValue(ResourceLocation)}
- * returns the registry's default value — {@code minecraft:air} — and <em>never</em> {@code null}.
- * Every {@code getValue(id) == null} guard is therefore dead code, which previously caused unknown
- * config/datapack book items to register live adapters named "Air", suppressed the diagnostics
- * packmakers rely on, and fed empty stacks into the use simulator (which then mutated the shared
- * {@link ItemStack#EMPTY} singleton).
- *
- * <p>Resolution here goes through {@code containsKey} first, so an unregistered id resolves to
- * {@code null} as the calling code always intended. An id that is genuinely {@code minecraft:air}
- * still resolves normally, because it <em>is</em> registered.
+ * <p>{@link BuiltInRegistries#ITEM} is a defaulted registry that returns {@code minecraft:air}
+ * rather than {@code null} for unregistered ids. Resolution goes through {@code containsKey} first
+ * so unregistered ids reliably resolve to {@code null} / {@link ItemStack#EMPTY}.
  */
 public final class ItemRefs {
 
@@ -30,13 +21,13 @@ public final class ItemRefs {
     @Nullable
     public static Item resolve(@Nullable ResourceLocation id) {
         if (id == null) return null;
-        if (!ForgeRegistries.ITEMS.containsKey(id)) return null;
-        return ForgeRegistries.ITEMS.getValue(id);
+        if (!BuiltInRegistries.ITEM.containsKey(id)) return null;
+        return BuiltInRegistries.ITEM.get(id);
     }
 
     /** @return true if an item is registered under {@code id}. */
     public static boolean exists(@Nullable ResourceLocation id) {
-        return id != null && ForgeRegistries.ITEMS.containsKey(id);
+        return id != null && BuiltInRegistries.ITEM.containsKey(id);
     }
 
     /**

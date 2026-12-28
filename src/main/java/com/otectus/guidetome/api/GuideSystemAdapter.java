@@ -5,7 +5,6 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.registries.ForgeRegistries;
 
 import java.util.Collection;
 import java.util.List;
@@ -32,7 +31,7 @@ public interface GuideSystemAdapter {
 
     /**
      * Stack-aware opening hook. The default preserves source compatibility for existing adapters;
-     * generic adapters override it to replay the retained, NBT-bearing source stack.
+     * generic adapters override it to replay the retained, component-bearing source stack.
      */
     default void open(BookKey key, Player clientPlayer, ItemStack sourceStack) {
         open(key, clientPlayer);
@@ -45,7 +44,7 @@ public interface GuideSystemAdapter {
      * whose {@link #open} already handles everything client-side should override this to a no-op.
      */
     default void openServer(BookKey key, ServerPlayer serverPlayer) {
-        // Resolve through ItemRefs: ForgeRegistries.ITEMS is a defaulted registry and returns
+        // Resolve through ItemRefs: BuiltInRegistries.ITEM is a defaulted registry and returns
         // minecraft:air (not null) for an unregistered id, which would otherwise hand an empty
         // stack to the use simulator. Adapters whose bookId is not an item registry id (e.g.
         // Patchouli, whose bookId is a book id) must override this to a no-op.

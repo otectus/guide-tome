@@ -1,6 +1,5 @@
 package com.otectus.guidetome.gametest;
 
-import com.electronwill.nightconfig.core.CommentedConfig;
 import com.mojang.authlib.GameProfile;
 import com.otectus.guidetome.GuideTomeConfig;
 import com.otectus.guidetome.api.BookKey;
@@ -8,7 +7,8 @@ import com.otectus.guidetome.api.GuideSystemAdapter;
 import com.otectus.guidetome.api.GuideTomeAPI;
 import com.otectus.guidetome.api.IGuideTomeData;
 import com.otectus.guidetome.capability.GuideTomeCapabilities;
-import com.otectus.guidetome.event.AbsorptionHandler;
+import com.otectus.guidetome.capability.GuideTomeData;
+import com.otectus.guidetome.capability.ModAttachments;
 import com.otectus.guidetome.event.ServerTickHandler;
 import com.otectus.guidetome.impl.AbsorptionPolicy;
 import com.otectus.guidetome.impl.AdapterRegistry;
@@ -16,55 +16,66 @@ import com.otectus.guidetome.impl.BookCopy;
 import com.otectus.guidetome.impl.BookExtraction;
 import com.otectus.guidetome.impl.FunctionalItemDetector;
 import com.otectus.guidetome.integration.ModTags;
+import com.otectus.guidetome.integration.curios.CuriosSupport;
+import com.otectus.guidetome.integration.guideme.GuideMeAdapter;
+import com.otectus.guidetome.integration.modonomicon.ModonomiconGuideAdapter;
 import com.otectus.guidetome.item.ModItems;
 import com.otectus.guidetome.recipe.TomeAbsorbRecipe;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Holder;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
-import net.minecraft.gametest.framework.BeforeBatch;
-import net.minecraft.gametest.framework.AfterBatch;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.players.PlayerList;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.inventory.ContainerLevelAccess;
-import net.minecraft.world.inventory.CraftingContainer;
 import net.minecraft.world.inventory.CraftingMenu;
 import net.minecraft.world.inventory.FurnaceMenu;
 import net.minecraft.world.inventory.SimpleContainerData;
 import net.minecraft.world.item.EnchantedBookItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.item.crafting.CraftingBookCategory;
+import net.minecraft.world.item.crafting.CraftingInput;
+import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.item.enchantment.EnchantmentInstance;
 import net.minecraft.world.item.enchantment.Enchantments;
-import net.minecraftforge.common.MinecraftForge;
-import net.minecraftforge.common.ForgeConfigSpec;
-import net.minecraftforge.common.util.FakePlayer;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.event.entity.EntityJoinLevelEvent;
-import net.minecraftforge.event.entity.player.EntityItemPickupEvent;
-import net.minecraftforge.event.entity.player.PlayerEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.gametest.GameTestHolder;
-import net.minecraftforge.gametest.PrefixGameTestTemplate;
-import net.minecraftforge.registries.ForgeRegistries;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.common.util.FakePlayer;
+import net.neoforged.neoforge.common.util.TriState;
+import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
+import net.neoforged.neoforge.event.entity.living.LivingDropsEvent;
+import net.neoforged.neoforge.event.entity.player.ItemEntityPickupEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-/** Runs real transformed Forge menus, capabilities, event subscribers and inventory mutations. */
+/** Runs real NeoForge 1.21.1 menus, attachments, data components, events and inventory mutations. */
 @GameTestHolder("guidetome")
 @PrefixGameTestTemplate(false)
 public final class AbsorptionGameTests {
-    private static CommentedConfig originalConfig;
-    private static final ResourceLocation SYSTEM = new ResourceLocation("guidetome", "runtime_test");
-    private static final BookKey KEY = new BookKey(SYSTEM, new ResourceLocation("minecraft", "paper"));
+
+    private static final ResourceLocation SYSTEM = ResourceLocation.fromNamespaceAndPath("guidetome", "runtime_test");
+    private static final BookKey KEY = new BookKey(SYSTEM, ResourceLocation.fromNamespaceAndPath("minecraft", "paper"));
     private static final GuideSystemAdapter PAPER = new GuideSystemAdapter() {
         @Override public ResourceLocation systemId() { return SYSTEM; }
         @Override public Optional<BookKey> identify(ItemStack stack) {
@@ -73,37 +84,26 @@ public final class AbsorptionGameTests {
         @Override public void open(BookKey key, Player player) {}
     };
 
-    @BeforeBatch(batch = "defaultBatch")
-    public static void useInMemoryConfig(ServerLevel level) throws ReflectiveOperationException {
-        // ConfigValue.set writes through an autosaving file in a normal server. Runtime test
-        // matrices deliberately toggle settings quickly; keep those writes away from its watcher.
-        var field = ForgeConfigSpec.class.getDeclaredField("childConfig");
-        field.setAccessible(true);
-        originalConfig = (CommentedConfig) field.get(GuideTomeConfig.COMMON_SPEC);
-        CommentedConfig memory = CommentedConfig.inMemory();
-        GuideTomeConfig.COMMON_SPEC.correct(memory);
-        GuideTomeConfig.COMMON_SPEC.setConfig(memory);
-    }
-
-    @AfterBatch(batch = "defaultBatch")
-    public static void restoreConfig(ServerLevel level) {
-        GuideTomeConfig.COMMON_SPEC.setConfig(originalConfig);
-    }
-
     @GameTest(template = "absorption_empty")
-    public static void allApotheosisTomesAreProtectedEvenWithAnAllowTag(GameTestHelper h) {
+    public static void allApotheosisAndApothicEnchantingTomesAreProtectedEvenWithAnAllowTag(GameTestHelper h) {
         try (Fixture f = new Fixture(h)) {
-            for (String path : AbsorptionSafetyFixtures.APOTHEOSIS_TOMES) {
-                ItemStack tome = new ItemStack(ForgeRegistries.ITEMS.getValue(new ResourceLocation("apotheosis", path)), 8);
-                h.assertTrue(!tome.isEmpty() && tome.is(ModTags.Items.GUIDE_BOOKS), "missing registered/tagged test tome " + path);
-                h.assertTrue(FunctionalItemDetector.evaluate(tome).reason() == FunctionalItemDetector.Reason.APOTHEOSIS_TOME,
-                        "blank functional tome escaped global classification: " + path);
-                h.assertTrue(GuideTomeAPI.identify(tome).isEmpty(), "allow tag bypassed protection: " + path);
-                AbsorptionPolicy.markExtracted(tome);
-                h.assertTrue(AdapterRegistry.get().identifyForExplicitAction(tome).isEmpty(), "explicit action bypassed protection");
-                f.player.getInventory().items.set(0, tome);
-                ServerTickHandler.sweep(f.player);
-                h.assertTrue(tome.getCount() == 8, "protected tome stack consumed");
+            for (String namespace : List.of("apotheosis", "apothic_enchanting")) {
+                for (String path : AbsorptionSafetyFixtures.APOTHEOSIS_TOMES) {
+                    ResourceLocation id = ResourceLocation.fromNamespaceAndPath(namespace, path);
+                    ItemStack tome = new ItemStack(BuiltInRegistries.ITEM.get(id), 8);
+                    h.assertTrue(!tome.isEmpty() && tome.is(ModTags.Items.GUIDE_BOOKS),
+                            "missing registered/tagged test tome " + id);
+                    h.assertTrue(FunctionalItemDetector.evaluate(tome).reason() == FunctionalItemDetector.Reason.APOTHEOSIS_TOME,
+                            "blank functional tome escaped global classification: " + id);
+                    h.assertTrue(GuideTomeAPI.identify(tome).isEmpty(),
+                            "allow tag bypassed protection: " + id);
+                    AbsorptionPolicy.markExtracted(tome);
+                    h.assertTrue(AdapterRegistry.get().identifyForExplicitAction(tome).isEmpty(),
+                            "explicit action bypassed protection: " + id);
+                    f.player.getInventory().items.set(0, tome);
+                    ServerTickHandler.sweep(f.player);
+                    h.assertTrue(tome.getCount() == 8, "protected tome stack consumed: " + id);
+                }
             }
         }
         h.succeed();
@@ -171,16 +171,18 @@ public final class AbsorptionGameTests {
         try (Fixture f = new Fixture(h)) {
             ItemStack detached = paperWithData(8);
             ItemStack before = detached.copy();
-            MinecraftForge.EVENT_BUS.post(new PlayerEvent.ItemCraftedEvent(f.player, detached, new SimpleContainer(4)));
-            MinecraftForge.EVENT_BUS.post(new PlayerEvent.ItemSmeltedEvent(f.player, detached));
+            NeoForge.EVENT_BUS.post(new PlayerEvent.ItemCraftedEvent(f.player, detached, new SimpleContainer(4)));
+            NeoForge.EVENT_BUS.post(new PlayerEvent.ItemSmeltedEvent(f.player, detached));
             h.assertTrue(ItemStack.matches(before, detached), "notification mutated event-owned output");
             h.assertTrue(!f.data.hasBook(KEY), "notification stored an item before ownership was established");
             f.player.containerMenu.setCarried(paperWithData(8));
             f.endTick();
             h.assertTrue(f.player.containerMenu.getCarried().getCount() == 7, "cursor did not lose exactly one");
             h.assertTrue(f.retainedCount() == 1, "cursor did not retain one");
-            h.assertTrue(f.data.getBookStack(KEY).getTag().getString("edition").equals("original"), "retained NBT lost");
-            h.assertTrue(f.player.containerMenu.getCarried().getTag().getString("edition").equals("original"), "cursor NBT lost");
+            h.assertTrue(customTag(f.data.getBookStack(KEY)).getString("edition").equals("original"),
+                    "retained custom_data lost");
+            h.assertTrue(customTag(f.player.containerMenu.getCarried()).getString("edition").equals("original"),
+                    "cursor custom_data lost");
         }
         h.succeed();
     }
@@ -191,9 +193,11 @@ public final class AbsorptionGameTests {
             try (Fixture f = new Fixture(h)) {
                 GuideTomeConfig.COMMON.absorbWholeStack.set(legacyFlag);
                 ItemEntity item = new ItemEntity(h.getLevel(), f.player.getX(), f.player.getY(), f.player.getZ(), paperWithData(8));
-                EntityItemPickupEvent pickup = new EntityItemPickupEvent(f.player, item);
-                MinecraftForge.EVENT_BUS.post(pickup);
-                h.assertTrue(!pickup.isCanceled() && item.getItem().getCount() == 7, "pickup destroyed extra copies");
+                item.setNoPickUpDelay();
+                ItemEntityPickupEvent.Pre pickup = new ItemEntityPickupEvent.Pre(f.player, item);
+                NeoForge.EVENT_BUS.post(pickup);
+                h.assertTrue(pickup.canPickup() != TriState.FALSE && item.getItem().getCount() == 7,
+                        "pickup destroyed extra copies");
                 h.assertTrue(f.retainedCount() == 1, "pickup retained count");
                 f.player.getInventory().offhand.set(0, item.getItem());
                 for (int i = 0; i < 3; i++) ServerTickHandler.sweep(f.player);
@@ -211,11 +215,32 @@ public final class AbsorptionGameTests {
     }
 
     @GameTest(template = "absorption_empty")
-    public static void explicitRecipeReturnsDuplicatesAndFailedStoresWithoutDelivery(GameTestHelper h) {
-        for (boolean failed : new boolean[]{false, true}) {
+    public static void pickupRespectsPickupDelayAndTargetOwner(GameTestHelper h) {
+        try (Fixture f = new Fixture(h)) {
+            // Freshly dropped book with active pickup delay must NOT be absorbed on Pre collision.
+            ItemEntity delayed = new ItemEntity(h.getLevel(), f.player.getX(), f.player.getY(), f.player.getZ(), paperWithData(1));
+            delayed.setPickUpDelay(20);
+            NeoForge.EVENT_BUS.post(new ItemEntityPickupEvent.Pre(f.player, delayed));
+            h.assertTrue(!f.data.hasBook(KEY) && delayed.getItem().getCount() == 1,
+                    "pickup handler ignored active pickup delay");
+
+            // Item targeted to another player must NOT be absorbed by a bystander.
+            ItemEntity targeted = new ItemEntity(h.getLevel(), f.player.getX(), f.player.getY(), f.player.getZ(), paperWithData(1));
+            targeted.setNoPickUpDelay();
+            targeted.setTarget(UUID.randomUUID());
+            NeoForge.EVENT_BUS.post(new ItemEntityPickupEvent.Pre(f.player, targeted));
+            h.assertTrue(!f.data.hasBook(KEY) && targeted.getItem().getCount() == 1,
+                    "pickup handler absorbed another player's targeted item");
+        }
+        h.succeed();
+    }
+
+    @GameTest(template = "absorption_empty")
+    public static void explicitRecipeReturnsDuplicatesAndMidCraftExclusionsWithoutDelivery(GameTestHelper h) {
+        for (boolean excludedMidCraft : new boolean[]{false, true}) {
             for (int count : new int[]{1, 8}) {
                 try (Fixture f = new Fixture(h)) {
-                    if (!failed) f.data.unlockBook(KEY, paperWithData(1));
+                    if (!excludedMidCraft) f.data.unlockBook(KEY, paperWithData(1));
                     f.fillInventory();
                     AbstractContainerMenu menu = f.crafting(true);
                     menu.getSlot(1).set(new ItemStack(ModItems.GUIDE_TOME.get()));
@@ -224,20 +249,26 @@ public final class AbsorptionGameTests {
                     ItemStack expected = source.copy();
                     menu.getSlot(2).set(source);
                     h.assertTrue(menu.getSlot(0).hasItem(), "explicit recipe missing");
-                    if (failed) f.player.invalidateCaps();
+                    if (excludedMidCraft) {
+                        // Simulate a reload/policy tightening between preview and take: recipe must fail closed.
+                        AbsorptionPolicy.rebuild(List.of("minecraft:paper"), List.of());
+                    }
                     CancelDrops cancel = new CancelDrops();
-                    MinecraftForge.EVENT_BUS.register(cancel);
+                    NeoForge.EVENT_BUS.register(cancel);
                     try {
                         menu.clicked(0, 0, ClickType.PICKUP, f.player);
                     } finally {
-                        MinecraftForge.EVENT_BUS.unregister(cancel);
+                        NeoForge.EVENT_BUS.unregister(cancel);
+                        AbsorptionPolicy.rebuild(GuideTomeConfig.DEFAULT_ABSORB_EXCLUSION_ITEMS,
+                                GuideTomeConfig.DEFAULT_ABSORB_EXCLUSION_MODS);
                     }
                     h.assertTrue(menu.getCarried().is(ModItems.GUIDE_TOME.get()), "tome result missing");
                     h.assertTrue(menu.getSlot(1).getItem().isEmpty(), "input tome duplicated");
                     h.assertTrue(ItemStack.matches(menu.getSlot(2).getItem(), expected),
-                            "duplicate/FAILED refund lost count or NBT");
+                            "duplicate/fail-closed refund lost count or components");
                     h.assertTrue(cancel.attempts == 0, "refund attempted fallible world delivery");
-                    h.assertTrue(f.retainedCount() == (failed ? 0 : 1), "failed store changed library");
+                    h.assertTrue(f.retainedCount() == (excludedMidCraft ? 0 : 1),
+                            "fail-closed craft mutated library");
                 }
             }
         }
@@ -252,8 +283,8 @@ public final class AbsorptionGameTests {
             ItemStack source = paperWithData(8);
             AbsorptionPolicy.markExtracted(source);
             menu.getSlot(2).set(source);
-            CraftingContainer grid = f.player.inventoryMenu.getCraftSlots();
-            TomeAbsorbRecipe recipe = new TomeAbsorbRecipe(new ResourceLocation("guidetome", "tome_absorb"), CraftingBookCategory.MISC);
+            CraftingInput grid = f.player.inventoryMenu.getCraftSlots().asCraftInput();
+            TomeAbsorbRecipe recipe = new TomeAbsorbRecipe(CraftingBookCategory.MISC);
             for (int i = 0; i < 3; i++) {
                 h.assertTrue(recipe.matches(grid, h.getLevel()), "explicit recipe must match");
                 recipe.assemble(grid, h.getLevel().registryAccess());
@@ -275,23 +306,155 @@ public final class AbsorptionGameTests {
     @GameTest(template = "absorption_empty")
     public static void unsafeCopyIsRejectedBeforeChargingAndStillExtractable(GameTestHelper h) {
         try (Fixture f = new Fixture(h)) {
-            BookKey key = new BookKey(SYSTEM, new ResourceLocation("minecraft", "enchanted_book"));
-            ItemStack enchanted = EnchantedBookItem.createForEnchantment(new EnchantmentInstance(Enchantments.SHARPNESS, 5));
+            BookKey key = new BookKey(SYSTEM, ResourceLocation.fromNamespaceAndPath("minecraft", "enchanted_book"));
+            Holder<Enchantment> sharpness = h.getLevel().registryAccess()
+                    .registryOrThrow(Registries.ENCHANTMENT)
+                    .getHolderOrThrow(Enchantments.SHARPNESS);
+            ItemStack enchanted = EnchantedBookItem.createForEnchantment(new EnchantmentInstance(sharpness, 5));
             f.data.unlockBook(key, enchanted);
             f.player.getInventory().add(new ItemStack(Items.BOOK, 3));
             h.assertTrue(BookCopy.copy(f.player, key) == BookCopy.Result.NOT_COPYABLE, "unsafe retained book copied");
             h.assertTrue(f.player.getInventory().countItem(Items.BOOK) == 3, "unsafe copy charged cost");
             h.assertTrue(f.player.getInventory().countItem(Items.ENCHANTED_BOOK) == 0, "unsafe physical copy delivered");
             h.assertTrue(f.data.hasBook(key), "copy rejection destroyed recoverable entry");
-            h.assertTrue(ItemStack.matches(BookExtraction.materialize(f.data, key), enchanted), "original ceased to be extractable");
+            h.assertTrue(ItemStack.matches(BookExtraction.materialize(f.data, key), enchanted),
+                    "original ceased to be extractable");
         }
+        h.succeed();
+    }
+
+    @GameTest(template = "absorption_empty")
+    public static void soulboundTomeAndLibrarySurviveDeathAndRespawn(GameTestHelper h) {
+        try (Fixture f = new Fixture(h)) {
+            f.data.unlockBook(KEY, paperWithData(1));
+            f.data.toggleFavorite(KEY);
+            f.data.setAbsorptionPaused(true);
+
+            // Simulate death drops containing one Guide Tome plus an ordinary stone stack.
+            ItemEntity tomeDrop = new ItemEntity(h.getLevel(), f.player.getX(), f.player.getY(), f.player.getZ(),
+                    new ItemStack(ModItems.GUIDE_TOME.get()));
+            ItemEntity stoneDrop = new ItemEntity(h.getLevel(), f.player.getX(), f.player.getY(), f.player.getZ(),
+                    new ItemStack(Items.STONE, 4));
+            Collection<ItemEntity> drops = new ArrayList<>(List.of(tomeDrop, stoneDrop));
+            NeoForge.EVENT_BUS.post(new LivingDropsEvent(f.player, h.getLevel().damageSources().generic(), drops, false));
+
+            h.assertTrue(drops.size() == 1 && drops.iterator().next() == stoneDrop,
+                    "SoulboundHandler must remove Guide Tome from death drops without touching other items");
+            h.assertTrue(f.data.getStashedTomes() == 1, "death must stash exactly one tome");
+
+            // Simulate NeoForge PlayerEvent.Clone (death -> respawned player): AttachmentInternals
+            // copies PLAYER_DATA (copyOnDeath), and CapabilityEvents.onPlayerClone (LOW) drains
+            // stashedTomes back into the respawned player's inventory.
+            FakePlayer respawned = new FakePlayer(h.getLevel(), f.player.getGameProfile());
+            respawned.setPos(f.player.position());
+            NeoForge.EVENT_BUS.post(new PlayerEvent.Clone(respawned, f.player, true));
+            IGuideTomeData afterClone = GuideTomeCapabilities.get(respawned).orElseThrow();
+
+            h.assertTrue(afterClone.hasBook(KEY), "library entry lost across death clone");
+            h.assertTrue(afterClone.isFavorite(KEY), "favorite lost across death clone");
+            h.assertTrue(afterClone.isAbsorptionPaused(), "pause flag lost across death clone");
+            h.assertTrue(customTag(afterClone.getBookStack(KEY)).getString("edition").equals("original"),
+                    "retained components lost across death clone");
+            int invTomes = respawned.getInventory().countItem(ModItems.GUIDE_TOME.get());
+            int curioTomes = CuriosSupport.isTomeEquipped(respawned) ? 1 : 0;
+            h.assertTrue(invTomes + curioTomes == 1,
+                    "death clone failed to restore soulbound tome (inv=" + invTomes + ", curio=" + curioTomes + ")");
+            if (CuriosSupport.isAvailable()) {
+                h.assertTrue(curioTomes == 1,
+                        "with Curios loaded, restored tome should prefer the empty guide_tome curio slot");
+            }
+            h.assertTrue(afterClone.getStashedTomes() == 0, "stashedTomes not drained on clone");
+
+            // Firing PlayerRespawnEvent afterwards must not duplicate the already-restored tome.
+            NeoForge.EVENT_BUS.post(new PlayerEvent.PlayerRespawnEvent(respawned, false));
+            int invAfter = respawned.getInventory().countItem(ModItems.GUIDE_TOME.get());
+            int curioAfter = CuriosSupport.isTomeEquipped(respawned) ? 1 : 0;
+            h.assertTrue(invAfter + curioAfter == 1,
+                    "respawn duplicated soulbound tome (inv=" + invAfter + ", curio=" + curioAfter + ")");
+        }
+        h.succeed();
+    }
+
+    @GameTest(template = "absorption_empty")
+    public static void sneakUseOffhandReabsorbsExtractedBookPreservingComponents(GameTestHelper h) {
+        try (Fixture f = new Fixture(h)) {
+            ItemStack extracted = paperWithData(3);
+            AbsorptionPolicy.markExtracted(extracted);
+            f.player.getInventory().items.set(0, new ItemStack(ModItems.GUIDE_TOME.get()));
+            f.player.getInventory().selected = 0;
+            f.player.getInventory().offhand.set(0, extracted);
+            f.player.setShiftKeyDown(true);
+
+            ModItems.GUIDE_TOME.get().use(h.getLevel(), f.player, InteractionHand.MAIN_HAND);
+
+            h.assertTrue(f.data.hasBook(KEY), "sneak-use offhand reabsorption did not store book");
+            h.assertTrue(f.player.getOffhandItem().getCount() == 2,
+                    "sneak-use must consume exactly one copy from offhand stack");
+            h.assertTrue(!AbsorptionPolicy.isExtracted(f.data.getBookStack(KEY)),
+                    "retained stack must have extraction marker stripped");
+            h.assertTrue(customTag(f.data.getBookStack(KEY)).getString("edition").equals("original"),
+                    "retained custom_data lost during offhand reabsorption");
+
+            // Sneak-using again with duplicate in offhand must leave remaining 2 untouched.
+            ModItems.GUIDE_TOME.get().use(h.getLevel(), f.player, InteractionHand.MAIN_HAND);
+            h.assertTrue(f.player.getOffhandItem().getCount() == 2,
+                    "duplicate offhand reabsorption must not consume extra copies");
+        }
+        h.succeed();
+    }
+
+    @GameTest(template = "absorption_empty")
+    public static void guideMeAndModonomiconComponentBooksStayDistinctAndLossless(GameTestHelper h) {
+        GuideMeAdapter guideMe = new GuideMeAdapter();
+        ModonomiconGuideAdapter modonomicon = new ModonomiconGuideAdapter();
+
+        ResourceLocation ae2Id = ResourceLocation.fromNamespaceAndPath("ae2", "guide");
+        ResourceLocation extAeId = ResourceLocation.fromNamespaceAndPath("extendedae", "guide");
+        ItemStack ae2 = GuideMeAdapter.synthesizeStack(ae2Id);
+        ItemStack extAe = GuideMeAdapter.synthesizeStack(extAeId);
+        BookKey ae2Key = guideMe.identify(ae2).orElseThrow();
+        BookKey extAeKey = guideMe.identify(extAe).orElseThrow();
+        h.assertTrue(!ae2Key.equals(extAeKey), "distinct GuideME guide_id components must produce distinct BookKeys");
+
+        ResourceLocation occId = ResourceLocation.fromNamespaceAndPath("occultism", "dictionary_of_spirits");
+        ResourceLocation demoId = ResourceLocation.fromNamespaceAndPath("modonomicon", "demo");
+        ItemStack occ = ModonomiconGuideAdapter.synthesizeStack(occId);
+        ItemStack demo = ModonomiconGuideAdapter.synthesizeStack(demoId);
+        BookKey occKey = modonomicon.identify(occ).orElseThrow();
+        BookKey demoKey = modonomicon.identify(demo).orElseThrow();
+        h.assertTrue(!occKey.equals(demoKey), "distinct Modonomicon book_id components must produce distinct BookKeys");
+
+        GuideTomeData data = new GuideTomeData();
+        data.unlockBook(ae2Key, ae2);
+        data.unlockBook(extAeKey, extAe);
+        data.unlockBook(occKey, occ);
+        data.unlockBook(demoKey, demo);
+
+        // Save and reload via real server registry access to verify component serialization fidelity.
+        var provider = h.getLevel().registryAccess();
+        CompoundTag saved = data.serializeNBT(provider);
+        GuideTomeData reloaded = new GuideTomeData();
+        reloaded.deserializeNBT(provider, saved);
+
+        h.assertTrue(ae2Id.equals(GuideMeAdapter.readGuideId(BookExtraction.materialize(reloaded, ae2Key))),
+                "AE2 GuideME component lost across save/reload/extract");
+        h.assertTrue(extAeId.equals(GuideMeAdapter.readGuideId(BookExtraction.materialize(reloaded, extAeKey))),
+                "ExtendedAE GuideME component lost across save/reload/extract");
+        h.assertTrue(occId.equals(ModonomiconGuideAdapter.readBookId(BookExtraction.materialize(reloaded, occKey))),
+                "Occultism Modonomicon component lost across save/reload/extract");
+        h.assertTrue(demoId.equals(ModonomiconGuideAdapter.readBookId(BookExtraction.materialize(reloaded, demoKey))),
+                "Demo Modonomicon component lost across save/reload/extract");
         h.succeed();
     }
 
     private static ItemStack paperWithData(int count) {
         ItemStack stack = new ItemStack(Items.PAPER, count);
-        stack.getOrCreateTag().putString("edition", "original");
+        CustomData.update(DataComponents.CUSTOM_DATA, stack, tag -> tag.putString("edition", "original"));
         return stack;
+    }
+
+    private static CompoundTag customTag(ItemStack stack) {
+        return stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag();
     }
 
     public static final class CancelDrops {
@@ -322,10 +485,8 @@ public final class AbsorptionGameTests {
                 candidate = new FakePlayer(h.getLevel(), new GameProfile(UUID.randomUUID(), "tome-test"));
             } while (Math.floorMod(candidate.server.getTickCount() - candidate.getId(), 1200) == 0);
             player = candidate;
-            // The scheduler iterates the real player list. FakePlayer has a packet sink but no
-            // handshake channel; registering it directly avoids pretending a network login occurred.
             serverPlayers(player.server.getPlayerList()).add(player);
-            player.setPos(h.absolutePos(new net.minecraft.core.BlockPos(2, 1, 2)).getCenter());
+            player.setPos(h.absolutePos(new BlockPos(2, 1, 2)).getCenter());
             player.getInventory().clearContent();
             data = GuideTomeCapabilities.get(player).orElseThrow();
             h.assertTrue(data.getBooks().isEmpty(), "fresh test player unexpectedly has library data");
@@ -345,18 +506,18 @@ public final class AbsorptionGameTests {
         }
 
         void endTick() {
-            ServerTickHandler.onServerTick(new TickEvent.ServerTickEvent(TickEvent.Phase.END, () -> true, player.server));
+            ServerTickHandler.onServerTick(new ServerTickEvent.Post(() -> true, player.server));
         }
 
         int paperCount() { return player.getInventory().countItem(Items.PAPER); }
         int retainedCount() { return data.getBookStack(KEY).getCount(); }
 
         @Override public void close() {
-            player.reviveCaps();
+            player.setShiftKeyDown(false);
             player.getInventory().clearContent();
             player.containerMenu.setCarried(ItemStack.EMPTY);
             serverPlayers(player.server.getPlayerList()).remove(player);
-            MinecraftForge.EVENT_BUS.post(new PlayerEvent.PlayerLoggedOutEvent(player));
+            NeoForge.EVENT_BUS.post(new PlayerEvent.PlayerLoggedOutEvent(player));
             AdapterRegistry.get().unregisterAdapter(SYSTEM);
             GuideTomeConfig.COMMON.absorbWholeStack.set(oldWhole);
             GuideTomeConfig.COMMON.absorbOnCraft.set(oldCraft);

@@ -1,11 +1,11 @@
 package com.otectus.guidetome.integration.patchouli;
 
 import com.otectus.guidetome.GuideTome;
-import net.minecraftforge.event.OnDatapackSyncEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.OnDatapackSyncEvent;
 
-@Mod.EventBusSubscriber(modid = GuideTome.MOD_ID)
+@EventBusSubscriber(modid = GuideTome.MOD_ID)
 public final class PatchouliReloadHandler {
 
     private PatchouliReloadHandler() {}
@@ -14,8 +14,6 @@ public final class PatchouliReloadHandler {
     public static void onDatapackSync(OnDatapackSyncEvent event) {
         if (!PatchouliGuideAdapter.isAvailable()) return;
         PatchouliGuideAdapter.invalidateCustomItemMap();
-        // Eagerly rebuild so the first absorption doesn't pay the map-build
-        // cost inside a hot sweep loop.
         PatchouliGuideAdapter.prewarmCustomItemMap();
     }
 }

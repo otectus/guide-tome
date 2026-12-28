@@ -4,8 +4,8 @@ import com.otectus.guidetome.GuideTome;
 import com.otectus.guidetome.GuideTomeConfig;
 import com.otectus.guidetome.api.BookKey;
 import com.otectus.guidetome.api.UnlockResult;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.registries.ForgeRegistries;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Optional;
@@ -43,6 +43,6 @@ public final class AbsorptionLog {
 
     private static String itemId(ItemStack stack) {
         if (stack == null || stack.isEmpty()) return "empty";
-        return String.valueOf(ForgeRegistries.ITEMS.getKey(stack.getItem()));
+        return String.valueOf(BuiltInRegistries.ITEM.getKey(stack.getItem()));
     }
 }

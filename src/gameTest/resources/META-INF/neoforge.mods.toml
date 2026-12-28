@@ -1,0 +1,17 @@
+# Test-only mod: Guide Tome's GameTest suite and its datapack fixtures. Loaded only by runGameTestServer; never shipped.
+modLoader="javafml"
+loaderVersion="[4,)"
+license="MIT"
+
+[[mods]]
+modId="guidetome_gametest"
+version="0.0.0"
+displayName="Guide Tome GameTests"
+description="GameTest suite for Guide Tome (development only)."
+
+[[dependencies.guidetome_gametest]]
+    modId="guidetome"
+    type="required"
+    versionRange="[0,)"
+    ordering="AFTER"
+    side="BOTH"

@@ -4,38 +4,57 @@ import com.otectus.guidetome.GuideTome;
 import com.otectus.guidetome.GuideTomeConfig;
 import com.otectus.guidetome.api.BookKey;
 import com.otectus.guidetome.api.GuideSystemAdapter;
+import com.otectus.guidetome.impl.AbsorptionPolicy;
 import com.otectus.guidetome.impl.FunctionalItemDetector;
 import com.otectus.guidetome.impl.ItemRefs;
 import com.otectus.guidetome.impl.UseSimulator;
+import com.otectus.guidetome.item.ModDataComponents;
+import net.minecraft.core.component.DataComponentPatch;
+import net.minecraft.core.component.DataComponentType;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.registries.ForgeRegistries;
+import net.minecraft.world.item.component.CustomData;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
 /**
- * Generic catch-all: treats any item whose registry path contains a documentation
- * keyword as a guide book, unless it is excluded. Registered last so explicit
- * adapters (Patchouli, Tinkers, config, IMC, mod-specific) always take priority.
+ * Generic catch-all: treats any item whose registry path contains a documentation keyword as a
+ * guide book, unless it is excluded. Registered at priority {@code 0} so concrete adapters always
+ * take precedence.
  *
- * <p>Exclusions: {@link BlockItem}s (bookshelves and the like), this mod's own items
- * (the Guide Tome's path contains "tome"), the configurable blocklist (vanilla and
- * functional books), the {@code #guidetome:absorb_blocklist} tag, synthetic stacks
- * produced by {@link UseSimulator}, and items that {@link #looksFunctional} (spell tomes,
- * caster foci, rune scrolls, wands, and damageable/enchanted gear).
+ * <p>On 1.21.1, {@link #hasMeaningfulComponents} replaces the 1.20.1 NBT check: stacks carrying
+ * non-cosmetic patched data components (or non-benign keys inside {@link DataComponents#CUSTOM_DATA})
+ * are treated as stateful functional items unless claimed by an explicit adapter or
+ * {@code #guidetome:guide_books}.
  */
 public class HeuristicBookAdapter implements GuideSystemAdapter {
 
-    /** Cosmetic/vanilla bookkeeping that does not normally distinguish a functional item. */
-    private static final Set<String> BENIGN_NBT_KEYS =
-            Set.of("Damage", "RepairCost", "HideFlags", "display", UseSimulator.VIRTUAL_TAG);
+    /** Cosmetic/vanilla bookkeeping keys inside CUSTOM_DATA that do not indicate functional state. */
+    private static final Set<String> BENIGN_CUSTOM_DATA_KEYS =
+            Set.of("Damage", "RepairCost", "HideFlags", "display",
+                    UseSimulator.VIRTUAL_TAG, AbsorptionPolicy.EXTRACTED_MARKER);
+
+    /** Cosmetic/vanilla data components that do not distinguish a functional item. */
+    private static final Set<DataComponentType<?>> BENIGN_COMPONENTS = Set.of(
+            DataComponents.DAMAGE,
+            DataComponents.REPAIR_COST,
+            DataComponents.CUSTOM_NAME,
+            DataComponents.ITEM_NAME,
+            DataComponents.LORE,
+            DataComponents.HIDE_ADDITIONAL_TOOLTIP,
+            DataComponents.HIDE_TOOLTIP);
 
     private final ResourceLocation systemId;
     private final List<String> keywords;
@@ -57,7 +76,6 @@ public class HeuristicBookAdapter implements GuideSystemAdapter {
 
     @Override
     public int priority() {
-        // Lowest precedence: only matches when no concrete adapter claimed the stack.
         return 0;
     }
 
@@ -67,23 +85,16 @@ public class HeuristicBookAdapter implements GuideSystemAdapter {
         if (UseSimulator.isVirtual(stack)) return Optional.empty();
         Item item = stack.getItem();
         if (item instanceof BlockItem) return Optional.empty();
-        // Hard opt-out: a pack/datapack can blocklist any item by tag (overrides everything below).
         if (stack.is(ModTags.Items.ABSORB_BLOCKLIST)) {
             logSkip(stack, "absorb_blocklist tag");
             return Optional.empty();
         }
-        ResourceLocation id = ForgeRegistries.ITEMS.getKey(item);
+        ResourceLocation id = BuiltInRegistries.ITEM.getKey(item);
         if (id == null) return Optional.empty();
         if (GuideTome.MOD_ID.equals(id.getNamespace())) return Optional.empty();
         return classify(id, stack);
     }
 
-    /**
-     * Core string-based classification, split out from {@link #identify} so it can be unit-tested
-     * with fabricated modded ids without registering items or loading tag bindings. Applies the
-     * namespace blocklist, item blocklist, and the {@link #looksFunctional} safety net before the
-     * keyword loop.
-     */
     public Optional<BookKey> classify(ResourceLocation id, ItemStack stack) {
         if (blockedNamespaces.contains(id.getNamespace())) {
             logSkip(stack, "blocked namespace " + id.getNamespace());
@@ -109,33 +120,36 @@ public class HeuristicBookAdapter implements GuideSystemAdapter {
         return Optional.empty();
     }
 
-    /**
-     * Distinguishes functional gear that happens to be named like a book (spell tomes, caster foci,
-     * rune scrolls, wands) from real documentation. A damageable or enchanted stack is also treated
-     * as functional. A legitimately-named guide that trips one of these signals can be re-included by
-     * tagging it into {@code #guidetome:guide_books}.
-     */
     private boolean looksFunctional(ResourceLocation id, ItemStack stack) {
         if (FunctionalItemDetector.functionalPathMarker(id).isPresent()) return true;
-        return stack.isDamageableItem() || stack.isEnchanted() || hasMeaningfulNbt(stack);
+        return stack.isDamageableItem() || stack.isEnchanted() || hasMeaningfulComponents(stack);
     }
 
-    private static boolean hasMeaningfulNbt(ItemStack stack) {
-        var tag = stack.getTag();
-        if (tag == null || tag.isEmpty()) return false;
-        for (String key : tag.getAllKeys()) {
-            if (!BENIGN_NBT_KEYS.contains(key)) return true;
+    private static boolean hasMeaningfulComponents(ItemStack stack) {
+        DataComponentPatch patch = stack.getComponentsPatch();
+        if (patch.isEmpty()) return false;
+        for (Map.Entry<DataComponentType<?>, Optional<?>> entry : patch.entrySet()) {
+            DataComponentType<?> type = entry.getKey();
+            if (BENIGN_COMPONENTS.contains(type)) continue;
+            if (ModDataComponents.VIRTUAL.isBound() && type == ModDataComponents.VIRTUAL.get()) continue;
+            if (ModDataComponents.EXTRACTED.isBound() && type == ModDataComponents.EXTRACTED.get()) continue;
+            Optional<?> value = entry.getValue();
+            if (value.isEmpty()) continue; // explicit removal of a default component
+            if (type == DataComponents.CUSTOM_DATA && value.get() instanceof CustomData customData) {
+                CompoundTag tag = customData.copyTag();
+                for (String key : tag.getAllKeys()) {
+                    if (!BENIGN_CUSTOM_DATA_KEYS.contains(key)) return true;
+                }
+                continue;
+            }
+            return true;
         }
         return false;
     }
 
-    /**
-     * First keyword whose substring matches the item's path, ignoring blocklists and the functional
-     * check. Used by {@code /guidetome debug identify} to explain a match.
-     */
     public Optional<String> matchedKeyword(ItemStack stack) {
         if (stack == null || stack.isEmpty()) return Optional.empty();
-        ResourceLocation id = ForgeRegistries.ITEMS.getKey(stack.getItem());
+        ResourceLocation id = BuiltInRegistries.ITEM.getKey(stack.getItem());
         if (id == null) return Optional.empty();
         String path = id.getPath().toLowerCase(Locale.ROOT);
         for (String kw : keywords) {
@@ -146,12 +160,11 @@ public class HeuristicBookAdapter implements GuideSystemAdapter {
 
     private static void logSkip(ItemStack stack, String reason) {
         if (verbose()) {
-            ResourceLocation id = ForgeRegistries.ITEMS.getKey(stack.getItem());
+            ResourceLocation id = BuiltInRegistries.ITEM.getKey(stack.getItem());
             GuideTome.LOGGER.info("Heuristic skipped {} ({})", id, reason);
         }
     }
 
-    /** Verbose-logging gate that tolerates an unloaded config (e.g. in unit tests). */
     private static boolean verbose() {
         return GuideTomeConfig.COMMON_SPEC.isLoaded() && GuideTomeConfig.COMMON.verboseLogging.get();
     }
@@ -174,8 +187,7 @@ public class HeuristicBookAdapter implements GuideSystemAdapter {
     }
 
     @Override
-    public void openServer(BookKey key, net.minecraft.server.level.ServerPlayer serverPlayer,
-                           ItemStack sourceStack) {
+    public void openServer(BookKey key, ServerPlayer serverPlayer, ItemStack sourceStack) {
         ItemStack opener = ItemRefs.openerFor(key.bookId(), sourceStack);
         if (opener.isEmpty()) return;
         UseSimulator.simulateServerUse(opener, serverPlayer);

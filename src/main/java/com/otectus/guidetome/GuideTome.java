@@ -2,25 +2,25 @@ package com.otectus.guidetome;
 
 import com.mojang.logging.LogUtils;
 import com.otectus.guidetome.api.GuideTomeAPI;
-import com.otectus.guidetome.capability.GuideTomeCapabilities;
-import com.otectus.guidetome.impl.AdapterRegistry;
+import com.otectus.guidetome.capability.ModAttachments;
 import com.otectus.guidetome.impl.AbsorptionPolicy;
+import com.otectus.guidetome.impl.AdapterRegistry;
 import com.otectus.guidetome.impl.ImcHandler;
 import com.otectus.guidetome.integration.ModIntegrations;
+import com.otectus.guidetome.item.ModDataComponents;
 import com.otectus.guidetome.item.ModItems;
 import com.otectus.guidetome.network.GuideTomeNetwork;
 import com.otectus.guidetome.recipe.ModRecipes;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
-import net.minecraftforge.common.MinecraftForge;
-import net.minecraftforge.eventbus.api.IEventBus;
-import net.minecraftforge.server.ServerLifecycleHooks;
-import net.minecraftforge.fml.ModLoadingContext;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.fml.config.ModConfig;
-import net.minecraftforge.fml.event.lifecycle.FMLCommonSetupEvent;
-import net.minecraftforge.fml.event.lifecycle.InterModProcessEvent;
-import net.minecraftforge.fml.event.config.ModConfigEvent;
-import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.fml.ModContainer;
+import net.neoforged.fml.common.Mod;
+import net.neoforged.fml.config.ModConfig;
+import net.neoforged.fml.event.config.ModConfigEvent;
+import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
+import net.neoforged.fml.event.lifecycle.InterModProcessEvent;
+import net.neoforged.neoforge.server.ServerLifecycleHooks;
 import org.slf4j.Logger;
 
 @Mod(GuideTome.MOD_ID)
@@ -29,32 +29,32 @@ public class GuideTome {
     public static final String MOD_ID = "guidetome";
     public static final Logger LOGGER = LogUtils.getLogger();
 
-    public GuideTome() {
+    public GuideTome(IEventBus modBus, ModContainer container) {
         GuideTomeAPI._installDelegate(AdapterRegistry.get());
 
-        IEventBus modBus = FMLJavaModLoadingContext.get().getModEventBus();
         modBus.addListener(this::commonSetup);
         modBus.addListener(this::processImc);
         modBus.addListener(this::onConfigLoadOrReload);
-        modBus.addListener(GuideTomeCapabilities::register);
+        modBus.addListener(GuideTomeNetwork::register);
 
+        ModDataComponents.register(modBus);
+        ModAttachments.register(modBus);
         ModItems.register(modBus);
         ModRecipes.register(modBus);
 
-        ModLoadingContext.get().registerConfig(ModConfig.Type.COMMON, GuideTomeConfig.COMMON_SPEC);
+        container.registerConfig(ModConfig.Type.COMMON, GuideTomeConfig.COMMON_SPEC);
         // Per-player display preferences. Registered on both sides: a CLIENT spec is a no-op on a
         // dedicated server, and registering it unconditionally keeps the class free of side-dependent
         // branching.
-        ModLoadingContext.get().registerConfig(ModConfig.Type.CLIENT, GuideTomeConfig.CLIENT_SPEC);
+        container.registerConfig(ModConfig.Type.CLIENT, GuideTomeConfig.CLIENT_SPEC);
+    }
 
-        MinecraftForge.EVENT_BUS.register(this);
+    public static ResourceLocation id(String path) {
+        return ResourceLocation.fromNamespaceAndPath(MOD_ID, path);
     }
 
     private void commonSetup(final FMLCommonSetupEvent event) {
-        event.enqueueWork(() -> {
-            GuideTomeNetwork.register();
-            ModIntegrations.setupAll();
-        });
+        event.enqueueWork(ModIntegrations::setupAll);
         LOGGER.info("Guide Tome common setup complete");
     }
 
@@ -64,11 +64,9 @@ public class GuideTome {
 
     private void onConfigLoadOrReload(final ModConfigEvent event) {
         if (event.getConfig().getSpec() != GuideTomeConfig.COMMON_SPEC) return;
-        // ModConfigEvent fires on Forge's config-watcher thread. The exclusion policy and the
-        // config-derived adapters are each individually safe to swap, but they are two separate
-        // publishes: an absorption landing between them would evaluate new exclusion lists against
-        // the old heuristic snapshot. Running both as one server-thread task closes that window and
-        // also keeps the item-registry reads inside applyConfigAdapters() on the server thread.
+        // ModConfigEvent fires on NeoForge's config-watcher thread. Run both policy and adapter
+        // rebuilds as one server-thread task so an absorption landing between them cannot observe
+        // a split configuration and item-registry reads stay on the server thread.
         MinecraftServer server = ServerLifecycleHooks.getCurrentServer();
         if (server != null && !server.isSameThread()) {
             server.execute(this::rebuildFromConfig);

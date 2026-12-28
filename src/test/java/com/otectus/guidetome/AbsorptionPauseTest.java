@@ -22,8 +22,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class AbsorptionPauseTest {
 
     private static final BookKey KEY = new BookKey(
-            new ResourceLocation("guidetome", "test"),
-            new ResourceLocation("minecraft", "written_book"));
+            ResourceLocation.fromNamespaceAndPath("guidetome", "test"),
+            ResourceLocation.fromNamespaceAndPath("minecraft", "written_book"));
 
     @BeforeAll
     static void bootstrap() {
@@ -44,7 +44,7 @@ class AbsorptionPauseTest {
         data.unlockBook(KEY, new ItemStack(Items.WRITTEN_BOOK));
 
         GuideTomeData loaded = new GuideTomeData();
-        loaded.deserializeNBT(data.serializeNBT());
+        loaded.deserializeNBT(TestFixtures.registries(), data.serializeNBT(TestFixtures.registries()));
 
         assertTrue(loaded.isAbsorptionPaused(), "the setting must persist across a save and reload");
         assertTrue(loaded.hasBook(KEY), "and must not disturb the rest of the payload");
@@ -58,11 +58,11 @@ class AbsorptionPauseTest {
         GuideTomeData legacy = new GuideTomeData();
         legacy.setAbsorptionPaused(true);
         legacy.unlockBook(KEY, new ItemStack(Items.WRITTEN_BOOK));
-        CompoundTag tag = legacy.serializeNBT();
+        CompoundTag tag = legacy.serializeNBT(TestFixtures.registries());
         tag.remove("absorptionPaused");
 
         GuideTomeData loaded = new GuideTomeData();
-        loaded.deserializeNBT(tag);
+        loaded.deserializeNBT(TestFixtures.registries(), tag);
 
         assertFalse(loaded.isAbsorptionPaused());
         assertTrue(loaded.hasBook(KEY));

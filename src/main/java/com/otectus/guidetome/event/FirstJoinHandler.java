@@ -5,11 +5,11 @@ import com.otectus.guidetome.GuideTomeConfig;
 import com.otectus.guidetome.capability.GuideTomeCapabilities;
 import com.otectus.guidetome.impl.TomeGrant;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraftforge.event.entity.player.PlayerEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 
-@Mod.EventBusSubscriber(modid = GuideTome.MOD_ID)
+@EventBusSubscriber(modid = GuideTome.MOD_ID)
 public final class FirstJoinHandler {
 
     private FirstJoinHandler() {}
@@ -18,7 +18,7 @@ public final class FirstJoinHandler {
     public static void onPlayerLoggedIn(PlayerEvent.PlayerLoggedInEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer sp)) return;
         if (GuideTomeConfig.COMMON.grantTomeOnFirstJoin.get()) {
-            sp.getCapability(GuideTomeCapabilities.PLAYER_DATA).ifPresent(data -> {
+            GuideTomeCapabilities.get(sp).ifPresent(data -> {
                 if (!data.hasReceivedTome()) {
                     TomeGrant.give(sp);
                     data.setReceivedTome(true);
@@ -28,7 +28,6 @@ public final class FirstJoinHandler {
         }
         // Run an immediate sweep so books already in the player's inventory are
         // absorbed at login rather than waiting up to one sweep interval.
-        // Deferred by one tick to let capabilities finish attaching.
         sp.server.execute(() -> ServerTickHandler.sweep(sp));
     }
 }

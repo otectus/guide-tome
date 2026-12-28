@@ -2,9 +2,9 @@ package com.otectus.guidetome.integration.ironsspellbooks;
 
 import com.otectus.guidetome.GuideTome;
 import com.otectus.guidetome.impl.FunctionalItemDetector;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.fml.ModList;
-import net.minecraftforge.registries.ForgeRegistries;
+import net.neoforged.fml.ModList;
 
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
@@ -16,18 +16,13 @@ import java.util.function.Predicate;
 /**
  * Structural protection for Iron's Spells 'n Spellbooks: scrolls, spellbooks and spell containers
  * are book-shaped functional items and must never be absorbed, whatever a stale config says.
- *
- * <p>Iron's is a soft dependency, so no {@code io.redspace} type may appear in a signature or an
- * import — the JVM would resolve it eagerly on a pack without the mod. Everything is reached
- * through {@link Class#forName(String, boolean, ClassLoader)} and a {@link MethodHandle}, resolved
- * once at install. Each of the three checks is resolved independently: one missing class disables
- * only that check.
  */
 public final class IronsSpellbooksDetector implements FunctionalItemDetector.Probe {
 
     private static final String MOD_ID = "irons_spellbooks";
     private static final String SCROLL_CLASS = "io.redspace.ironsspellbooks.api.item.IScroll";
     private static final String SPELL_BOOK_CLASS = "io.redspace.ironsspellbooks.item.SpellBook";
+    private static final String SPELL_BOOK_INTERFACE = "io.redspace.ironsspellbooks.api.item.ISpellbook";
     private static final String SPELL_CONTAINER_CLASS =
             "io.redspace.ironsspellbooks.api.spells.ISpellContainer";
 
@@ -35,7 +30,6 @@ public final class IronsSpellbooksDetector implements FunctionalItemDetector.Pro
     private final Predicate<ItemStack> spellBook;
     private final Predicate<ItemStack> container;
 
-    /** Latched after the first failure of any predicate, so a broken check is reported once. */
     private final AtomicBoolean warned = new AtomicBoolean();
 
     IronsSpellbooksDetector(Predicate<ItemStack> scroll, Predicate<ItemStack> spellBook,
@@ -58,12 +52,11 @@ public final class IronsSpellbooksDetector implements FunctionalItemDetector.Pro
 
     private Optional<FunctionalItemDetector.Decision> decision(FunctionalItemDetector.Reason reason,
                                                                ItemStack stack) {
-        var id = ForgeRegistries.ITEMS.getKey(stack.getItem());
+        var id = BuiltInRegistries.ITEM.getKey(stack.getItem());
         return Optional.of(new FunctionalItemDetector.Decision(
                 true, reason, id == null ? "" : id.toString()));
     }
 
-    /** A predicate that throws is "no signal", now and on every later call. */
     private boolean test(Predicate<ItemStack> predicate, ItemStack stack) {
         try {
             return predicate.test(stack);
@@ -77,10 +70,6 @@ public final class IronsSpellbooksDetector implements FunctionalItemDetector.Pro
         }
     }
 
-    /**
-     * Resolves the three checks reflectively. Returns empty only when all three failed — with none
-     * of them the probe could never say anything.
-     */
     public static Optional<IronsSpellbooksDetector> reflective() {
         ClassLoader loader = GuideTome.class.getClassLoader();
         boolean any = false;
@@ -96,13 +85,17 @@ public final class IronsSpellbooksDetector implements FunctionalItemDetector.Pro
         }
 
         Predicate<ItemStack> spellBook = s -> false;
-        try {
-            Class<?> cls = Class.forName(SPELL_BOOK_CLASS, false, loader);
-            spellBook = s -> cls.isInstance(s.getItem());
+        Class<?> spellBookCls = tryLoad(SPELL_BOOK_CLASS, loader);
+        Class<?> spellBookIface = tryLoad(SPELL_BOOK_INTERFACE, loader);
+        if (spellBookCls != null || spellBookIface != null) {
+            final Class<?> cls = spellBookCls;
+            final Class<?> iface = spellBookIface;
+            spellBook = s -> (cls != null && cls.isInstance(s.getItem()))
+                    || (iface != null && iface.isInstance(s.getItem()));
             any = true;
-        } catch (Throwable t) {
-            GuideTome.LOGGER.warn("Guide Tome: could not resolve {} — Iron's spellbook check disabled",
-                    SPELL_BOOK_CLASS, t);
+        } else {
+            GuideTome.LOGGER.warn("Guide Tome: could not resolve {} or {} — Iron's spellbook check disabled",
+                    SPELL_BOOK_CLASS, SPELL_BOOK_INTERFACE);
         }
 
         Predicate<ItemStack> container = s -> false;
@@ -128,13 +121,19 @@ public final class IronsSpellbooksDetector implements FunctionalItemDetector.Pro
                 : Optional.empty();
     }
 
-    /** Registers the probe when Iron's is present. Called from {@code ModIntegrations.setupAll()}. */
+    private static Class<?> tryLoad(String className, ClassLoader loader) {
+        try {
+            return Class.forName(className, false, loader);
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
     public static void install() {
         try {
             ModList list = ModList.get();
             if (list == null || !list.isLoaded(MOD_ID)) return;
         } catch (Throwable t) {
-            // ModList is only meaningful inside a running Forge environment; fail closed.
             return;
         }
         reflective().ifPresent(detector -> {

@@ -1,15 +1,17 @@
 package com.otectus.guidetome.impl;
 
+import com.otectus.guidetome.GuideTomeConfig;
+import com.otectus.guidetome.TestFixtures;
 import com.otectus.guidetome.api.BookKey;
 import com.otectus.guidetome.capability.GuideTomeData;
-import com.otectus.guidetome.GuideTomeConfig;
 import net.minecraft.SharedConstants;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.item.EnchantedBookItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.item.EnchantedBookItem;
 import net.minecraft.world.item.enchantment.EnchantmentInstance;
 import net.minecraft.world.item.enchantment.Enchantments;
 import org.junit.jupiter.api.AfterEach;
@@ -23,18 +25,14 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Copying differs from extraction in exactly one way that matters: the library entry survives. Every
- * test here pins some consequence of that.
- *
- * <p>The cost helpers are exercised against a bare {@link Inventory}, which is constructible without
- * a player — its constructor only stores the reference, and neither {@code items} nor
- * {@code removeItem} touches it.
+ * Copying differs from extraction in one critical way: the library entry survives. Every test here
+ * pins a consequence of that contract under 1.21.1 data components.
  */
 class BookCopyTest {
 
     private static final BookKey KEY = new BookKey(
-            new ResourceLocation("guidetome", "test"),
-            new ResourceLocation("minecraft", "written_book"));
+            ResourceLocation.fromNamespaceAndPath("guidetome", "test"),
+            ResourceLocation.fromNamespaceAndPath("minecraft", "written_book"));
 
     @BeforeAll
     static void bootstrap() {
@@ -54,13 +52,15 @@ class BookCopyTest {
         AbsorptionPolicy.rebuild(List.of("minecraft:written_book"), List.of());
         assertTrue(BookCopy.prepareCopy(data, KEY).isEmpty());
         assertTrue(data.hasBook(KEY));
-        assertEquals("Field Notes", BookExtraction.materialize(data, KEY).getTag().getString("title"));
+        assertEquals("Field Notes",
+                TestFixtures.customData(BookExtraction.materialize(data, KEY)).getString("title"));
     }
 
     @Test
     void enchantedAndKnowledgeBooksCannotBeCopiedEvenFromLegacyEntries() {
-        for (ItemStack source : List.of(new ItemStack(Items.KNOWLEDGE_BOOK),
-                EnchantedBookItem.createForEnchantment(new EnchantmentInstance(Enchantments.SHARPNESS, 5)))) {
+        ItemStack sharp = EnchantedBookItem.createForEnchantment(
+                new EnchantmentInstance(TestFixtures.enchantment(Enchantments.SHARPNESS), 5));
+        for (ItemStack source : List.of(new ItemStack(Items.KNOWLEDGE_BOOK), sharp)) {
             GuideTomeData data = new GuideTomeData();
             data.unlockBook(KEY, source);
             assertTrue(BookCopy.prepareCopy(data, KEY).isEmpty());
@@ -72,8 +72,10 @@ class BookCopyTest {
     @Test
     void storedEnchantmentsAreRejectedOnAnOtherwiseCopyableWrittenBook() {
         ItemStack source = new ItemStack(Items.WRITTEN_BOOK);
-        ItemStack enchanted = EnchantedBookItem.createForEnchantment(new EnchantmentInstance(Enchantments.MENDING, 1));
-        source.getOrCreateTag().put("StoredEnchantments", enchanted.getTag().get("StoredEnchantments").copy());
+        ItemStack enchanted = EnchantedBookItem.createForEnchantment(
+                new EnchantmentInstance(TestFixtures.enchantment(Enchantments.MENDING), 1));
+        source.set(DataComponents.STORED_ENCHANTMENTS,
+                enchanted.get(DataComponents.STORED_ENCHANTMENTS));
         GuideTomeData data = new GuideTomeData();
         data.unlockBook(KEY, source);
         assertTrue(BookCopy.prepareCopy(data, KEY).isEmpty());
@@ -91,16 +93,13 @@ class BookCopyTest {
     private static GuideTomeData libraryWithOneBook() {
         GuideTomeData data = new GuideTomeData();
         ItemStack source = new ItemStack(Items.WRITTEN_BOOK, 3);
-        source.getOrCreateTag().putString("title", "Field Notes");
+        TestFixtures.putCustomData(source, tag -> tag.putString("title", "Field Notes"));
         data.unlockBook(KEY, source);
         return data;
     }
 
     @Test
     void copyingLeavesTheLibraryEntryAndItsRetainedStackUntouched() {
-        // The invariant the whole feature rests on. GuideTomeData.getBookStack answers with a
-        // defensive copy, so materialize can never hand a live reference into player inventory --
-        // if that ever regressed, marking the copy would silently mark the stored book too.
         GuideTomeData data = libraryWithOneBook();
 
         ItemStack copy = BookCopy.prepareCopy(data, KEY);
@@ -109,11 +108,11 @@ class BookCopyTest {
         ItemStack retained = data.getBookStack(KEY);
         assertFalse(AbsorptionPolicy.isExtracted(retained),
                 "marking the copy must not mark the stack still held by the tome");
-        assertEquals("Field Notes", retained.getTag().getString("title"));
+        assertEquals("Field Notes", TestFixtures.customData(retained).getString("title"));
         assertEquals(1, retained.getCount(), "the retained stack is always normalized to one");
 
         assertEquals(1, copy.getCount());
-        assertEquals("Field Notes", copy.getTag().getString("title"),
+        assertEquals("Field Notes", TestFixtures.customData(copy).getString("title"),
                 "a copy carries the original's data, not just its item type");
         assertTrue(AbsorptionPolicy.isExtracted(copy),
                 "an unmarked copy would be eaten by the next inventory sweep as a known duplicate");
@@ -126,7 +125,7 @@ class BookCopyTest {
         ItemStack first = BookCopy.prepareCopy(data, KEY);
         ItemStack second = BookCopy.prepareCopy(data, KEY);
 
-        assertTrue(ItemStack.isSameItemSameTags(first, second),
+        assertTrue(ItemStack.isSameItemSameComponents(first, second),
                 "furnishing a shelf means clicking copy repeatedly; every click must give the same book");
         assertTrue(data.hasBook(KEY));
     }
@@ -134,9 +133,9 @@ class BookCopyTest {
     @Test
     void anEntryWithNoMaterializableItemYieldsNothing() {
         GuideTomeData data = new GuideTomeData();
-        // A Patchouli-style key: its bookId is a book id, not an item id, and nothing is retained.
-        BookKey unresolvable = new BookKey(new ResourceLocation("guidetome", "patchouli"),
-                new ResourceLocation("examplemod", "no_such_thing"));
+        BookKey unresolvable = new BookKey(
+                ResourceLocation.fromNamespaceAndPath("guidetome", "patchouli"),
+                ResourceLocation.fromNamespaceAndPath("examplemod", "no_such_thing"));
         data.unlockBook(unresolvable);
 
         assertTrue(BookCopy.prepareCopy(data, unresolvable).isEmpty(),
@@ -149,11 +148,11 @@ class BookCopyTest {
         inv.items.set(0, new ItemStack(Items.BOOK, 5));
         inv.items.set(4, new ItemStack(Items.BOOK, 2));
         ItemStack named = new ItemStack(Items.BOOK, 9);
-        named.getOrCreateTag().putString("keepsake", "yes");
+        TestFixtures.putCustomData(named, tag -> tag.putString("keepsake", "yes"));
         inv.items.set(7, named);
 
         assertEquals(7, BookCopy.countPlainBooks(inv),
-                "a player's NBT-bearing book must not be spendable as a copy cost");
+                "a player's component-bearing book must not be spendable as a copy cost");
     }
 
     @Test

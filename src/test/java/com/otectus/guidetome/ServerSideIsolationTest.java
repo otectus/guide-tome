@@ -22,8 +22,14 @@ class ServerSideIsolationTest {
 
     @Test
     void nonClientBytecodeHasNoMinecraftClientReferences() throws Exception {
-        Path classesRoot = Path.of(UseSimulator.class.getProtectionDomain().getCodeSource().getLocation().toURI());
-        Path base = classesRoot.resolve("com/otectus/guidetome");
+        // Under ModDevGradle unitTest, main and test classes are merged into one module protection
+        // domain; scan build/classes/java/main directly so test bytecode (including this test's own
+        // string literal) is not mistaken for production server-reachable classes.
+        Path mainClasses = TestFixtures.projectPath("build", "classes", "java", "main", "com", "otectus", "guidetome");
+        Path base = Files.isDirectory(mainClasses)
+                ? mainClasses
+                : Path.of(UseSimulator.class.getProtectionDomain().getCodeSource().getLocation().toURI())
+                        .resolve("com/otectus/guidetome");
         assertTrue(Files.isDirectory(base), "Expected compiled classes under " + base);
 
         List<String> offenders = new ArrayList<>();

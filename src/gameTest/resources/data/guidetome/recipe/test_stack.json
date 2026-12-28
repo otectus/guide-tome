@@ -3,11 +3,11 @@
   "category": "misc",
   "ingredients": [
     {
-      "item": "minecraft:dirt"
+      "item": "minecraft:cobblestone"
     }
   ],
   "result": {
-    "item": "minecraft:paper",
-    "count": 1
+    "id": "minecraft:paper",
+    "count": 8
   }
 }

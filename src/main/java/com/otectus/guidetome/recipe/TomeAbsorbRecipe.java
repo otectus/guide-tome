@@ -4,19 +4,19 @@ import com.otectus.guidetome.api.UnlockResult;
 import com.otectus.guidetome.impl.ExplicitReabsorption;
 import com.otectus.guidetome.impl.TomeCraftingMatcher;
 import com.otectus.guidetome.item.ModItems;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.core.NonNullList;
-import net.minecraft.core.RegistryAccess;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.inventory.CraftingContainer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.CraftingBookCategory;
+import net.minecraft.world.item.crafting.CraftingInput;
 import net.minecraft.world.item.crafting.CustomRecipe;
 import net.minecraft.world.item.crafting.RecipeSerializer;
 import net.minecraft.world.level.Level;
-import net.minecraftforge.common.ForgeHooks;
+import net.neoforged.neoforge.common.CommonHooks;
 
 import java.util.Optional;
+import java.util.UUID;
 
 /**
  * Guide Tome plus one or more books in any crafting grid yields the Guide Tome, with the books
@@ -27,41 +27,74 @@ import java.util.Optional;
  * and which mods are installed. No fixed {@code Ingredient} can express it.
  *
  * <p>{@link #assemble} remains a pure preview. The library write happens in
- * {@link #getRemainingItems}, which Forge calls with the crafting player set while the grid still
- * contains its ingredients. This is also the point where vanilla asks what each slot should retain,
- * so a duplicate or failed store can stay in that same slot without an inventory refund or drop.
+ * {@link #getRemainingItems}, which NeoForge calls with the crafting player set while the grid
+ * still contains its ingredients. This is also the point where vanilla asks what each slot should
+ * retain, so a duplicate or failed store can stay in that same slot without an inventory refund or
+ * drop.
  *
  * <p>The input tome is consumed by that shrink and replaced by the output. Because
- * {@link com.otectus.guidetome.item.GuideTomeItem} is stateless — no NBT, all data in a player
- * capability — tome-in/tome-out is a clean no-op. The tome slot never has a remainder because the
- * recipe output already replaces it.
+ * {@link com.otectus.guidetome.item.GuideTomeItem} is stateless — all library data lives in the
+ * player attachment — tome-in/tome-out is a clean no-op. The tome slot never has a remainder
+ * because the recipe output already replaces it.
  */
 public class TomeAbsorbRecipe extends CustomRecipe {
 
-    public TomeAbsorbRecipe(ResourceLocation id, CraftingBookCategory category) {
-        super(id, category);
+    private record PendingTake(UUID playerId, int serverTick) {}
+
+    /**
+     * Tracks an in-flight {@code ResultSlot#onTake} for a {@link com.otectus.guidetome.item.GuideTomeItem}
+     * output on the server thread. If a config/datapack reload narrows {@link com.otectus.guidetome.impl.AbsorptionPolicy}
+     * between preview and take, vanilla's {@code RecipeManager#getRemainingItemsFor} fallback would
+     * otherwise hand back the live input stacks (duplicating both the Guide Tome and stacked books).
+     * Matching the in-flight take routes into {@link #getRemainingItems}, which consumes the input
+     * tome and preserves exactly one copy per unstored book ingredient.
+     */
+    private static final ThreadLocal<PendingTake> PENDING_TAKE = new ThreadLocal<>();
+
+    public TomeAbsorbRecipe(CraftingBookCategory category) {
+        super(category);
+    }
+
+    /** Called synchronously from {@code ItemCraftedEvent} immediately before {@code getRemainingItemsFor}. */
+    public static void noteTomeCraftTake(ServerPlayer player) {
+        if (player == null || player.server == null) return;
+        PENDING_TAKE.set(new PendingTake(player.getUUID(), player.server.getTickCount()));
+    }
+
+    private static boolean isInFlightTomeTake(CraftingInput input) {
+        if (!(CommonHooks.getCraftingPlayer() instanceof ServerPlayer player) || player.server == null) {
+            return false;
+        }
+        PendingTake pending = PENDING_TAKE.get();
+        return pending != null
+                && pending.playerId().equals(player.getUUID())
+                && pending.serverTick() == player.server.getTickCount()
+                && TomeCraftingMatcher.hasAbsorbShape(input);
     }
 
     @Override
-    public boolean matches(CraftingContainer container, Level level) {
+    public boolean matches(CraftingInput input, Level level) {
         // The logical client answers on shape alone. It has no authority -- the grid preview is
         // computed server-side and pushed -- but it does consult its own RecipeManager inside the
         // predicted ResultSlot.onTake, where a disagreement would corrupt the displayed stacks.
         // See TomeCraftingMatcher.hasAbsorbShape for the full reasoning.
         if (level != null && level.isClientSide) {
-            return TomeCraftingMatcher.hasAbsorbShape(container);
+            return TomeCraftingMatcher.hasAbsorbShape(input);
         }
-        return TomeCraftingMatcher.scan(container).isPresent();
+        if (TomeCraftingMatcher.scan(input).isPresent()) {
+            return true;
+        }
+        return isInFlightTomeTake(input);
     }
 
     @Override
-    public ItemStack assemble(CraftingContainer container, RegistryAccess registryAccess) {
+    public ItemStack assemble(CraftingInput input, HolderLookup.Provider registries) {
         // Reads the tome slot directly rather than re-running the scan, so it agrees with whichever
         // branch of matches() accepted this grid. Hands back the player's own tome so a custom name
-        // or another mod's NBT survives the craft.
-        int tomeSlot = TomeCraftingMatcher.tomeSlot(container);
+        // or another mod's components survive the craft.
+        int tomeSlot = TomeCraftingMatcher.tomeSlot(input);
         if (tomeSlot < 0) return ItemStack.EMPTY;
-        ItemStack output = container.getItem(tomeSlot).copy();
+        ItemStack output = input.getItem(tomeSlot).copy();
         output.setCount(1);
         return output;
     }
@@ -72,22 +105,23 @@ public class TomeAbsorbRecipe extends CustomRecipe {
      * one copy of every non-tome ingredient until the authoritative server result synchronizes.
      */
     @Override
-    public NonNullList<ItemStack> getRemainingItems(CraftingContainer container) {
+    public NonNullList<ItemStack> getRemainingItems(CraftingInput input) {
+        PENDING_TAKE.remove();
         NonNullList<ItemStack> remaining =
-                NonNullList.withSize(container.getContainerSize(), ItemStack.EMPTY);
-        int tomeSlot = TomeCraftingMatcher.tomeSlot(container);
+                NonNullList.withSize(input.size(), ItemStack.EMPTY);
+        int tomeSlot = TomeCraftingMatcher.tomeSlot(input);
         if (tomeSlot < 0) return remaining;
 
-        if (!(ForgeHooks.getCraftingPlayer() instanceof ServerPlayer player)) {
-            preserveBookIngredients(container, tomeSlot, remaining);
+        if (!(CommonHooks.getCraftingPlayer() instanceof ServerPlayer player)) {
+            preserveBookIngredients(input, tomeSlot, remaining);
             return remaining;
         }
 
-        Optional<TomeCraftingMatcher.Match> maybe = TomeCraftingMatcher.scan(container);
+        Optional<TomeCraftingMatcher.Match> maybe = TomeCraftingMatcher.scan(input);
         if (maybe.isEmpty()) {
             // Fail closed if config or policy changed between preview and take: never delete an
             // ingredient that was not positively identified and stored by this invocation.
-            preserveBookIngredients(container, tomeSlot, remaining);
+            preserveBookIngredients(input, tomeSlot, remaining);
             return remaining;
         }
 
@@ -100,11 +134,11 @@ public class TomeAbsorbRecipe extends CustomRecipe {
         return remaining;
     }
 
-    private static void preserveBookIngredients(CraftingContainer container, int tomeSlot,
+    private static void preserveBookIngredients(CraftingInput input, int tomeSlot,
                                                 NonNullList<ItemStack> remaining) {
-        for (int slot = 0; slot < container.getContainerSize(); slot++) {
-            if (slot == tomeSlot || container.getItem(slot).isEmpty()) continue;
-            remaining.set(slot, container.getItem(slot).copyWithCount(1));
+        for (int slot = 0; slot < input.size(); slot++) {
+            if (slot == tomeSlot || input.getItem(slot).isEmpty()) continue;
+            remaining.set(slot, input.getItem(slot).copyWithCount(1));
         }
     }
 
@@ -120,7 +154,7 @@ public class TomeAbsorbRecipe extends CustomRecipe {
      * this recipe out of the recipe book and out of recipe unlocking.
      */
     @Override
-    public ItemStack getResultItem(RegistryAccess registryAccess) {
+    public ItemStack getResultItem(HolderLookup.Provider registries) {
         return new ItemStack(ModItems.GUIDE_TOME.get());
     }
 

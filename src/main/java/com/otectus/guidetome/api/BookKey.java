@@ -1,12 +1,19 @@
 package com.otectus.guidetome.api;
 
+import io.netty.buffer.ByteBuf;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.resources.ResourceLocation;
 
 import java.util.Objects;
 import java.util.Optional;
 
 public record BookKey(ResourceLocation systemId, ResourceLocation bookId) {
+
+    public static final StreamCodec<ByteBuf, BookKey> STREAM_CODEC = StreamCodec.composite(
+            ResourceLocation.STREAM_CODEC, BookKey::systemId,
+            ResourceLocation.STREAM_CODEC, BookKey::bookId,
+            BookKey::new);
 
     public BookKey {
         Objects.requireNonNull(systemId, "systemId");
@@ -23,7 +30,7 @@ public record BookKey(ResourceLocation systemId, ResourceLocation bookId) {
     /**
      * Reconstructs a key from NBT, tolerating corruption: malformed or missing
      * ResourceLocation strings yield an empty Optional rather than throwing, so a
-     * single bad entry can never break capability/data loading.
+     * single bad entry can never break attachment/data loading.
      */
     public static Optional<BookKey> fromNbt(CompoundTag tag) {
         String systemStr = tag.getString("system");

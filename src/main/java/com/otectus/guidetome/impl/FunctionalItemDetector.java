@@ -1,14 +1,18 @@
 package com.otectus.guidetome.impl;
 
 import com.otectus.guidetome.GuideTome;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -16,14 +20,9 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * Structural test for "this item does something when you use it" — a spell scroll, a spellbook, a
  * tool — as opposed to documentation the Guide Tome may absorb.
  *
- * <p>Inspection only: nothing here ever calls {@code use()}. Built-in known ids/classes and vanilla
- * signals are checked without loading optional mods, then any probe a mod-specific integration
- * registered, in registration order; the first positive answer wins.
- *
- * <p>{@link #FUNCTIONAL_PATH_MARKERS} is deliberately <em>not</em> consulted by {@link #evaluate}.
- * A substring in a registry path is a hint, not a rule: it stays advisory for the keyword heuristic
- * and for {@code /guidetome debug identify}, so a mis-named guide can still be rescued by the
- * {@code #guidetome:guide_books} tag or an explicit adapter.
+ * <p>On 1.21.1, Apotheosis split its enchanting module into {@code apothic_enchanting}
+ * ({@code dev.shadowsoffire.apothic_enchanting.objects.*}). Both the {@code apothic_enchanting} and
+ * legacy {@code apotheosis} namespaces and class hierarchies are protected unconditionally.
  */
 public final class FunctionalItemDetector {
 
@@ -52,30 +51,47 @@ public final class FunctionalItemDetector {
 
     private static final List<Probe> PROBES = new CopyOnWriteArrayList<>();
 
+    private static final List<String> APOTHEOSIS_TOME_PATHS = List.of(
+            "boots_tome",
+            "bow_tome",
+            "chestplate_tome",
+            "helmet_tome",
+            "leggings_tome",
+            "fishing_tome",
+            "other_tome",
+            "pickaxe_tome",
+            "weapon_tome",
+            "scrap_tome",
+            "improved_scrap_tome",
+            "extraction_tome");
+
     /**
-     * Apotheosis reforging tomes are gameplay items despite their documentation-like names. Keep
-     * this immutable id set here, beside the evidence that classifies them, so config defaults and
-     * runtime policy cannot drift onto different lists.
+     * Apotheosis (1.20.1) and Apothic Enchanting (1.21.1) enchanting/scrapping/extraction tomes are
+     * gameplay items despite their documentation-like names. Both namespaces are protected so
+     * neither current 1.21.1 Apothic Enchanting items nor legacy/addon IDs can ever be absorbed.
      */
-    private static final Set<ResourceLocation> KNOWN_APOTHEOSIS_TOMES = Set.of(
-            id("boots_tome"),
-            id("bow_tome"),
-            id("chestplate_tome"),
-            id("helmet_tome"),
-            id("leggings_tome"),
-            id("fishing_tome"),
-            id("other_tome"),
-            id("pickaxe_tome"),
-            id("weapon_tome"),
-            id("scrap_tome"),
-            id("improved_scrap_tome"),
-            id("extraction_tome"));
+    private static final Set<ResourceLocation> KNOWN_APOTHEOSIS_TOMES = buildApotheosisTomeIds();
+
+    private static Set<ResourceLocation> buildApotheosisTomeIds() {
+        Set<ResourceLocation> ids = new HashSet<>();
+        for (String path : APOTHEOSIS_TOME_PATHS) {
+            ids.add(ResourceLocation.fromNamespaceAndPath("apotheosis", path));
+            ids.add(ResourceLocation.fromNamespaceAndPath("apothic_enchanting", path));
+        }
+        return Set.copyOf(ids);
+    }
 
     private static final Set<String> APOTHEOSIS_TOME_CLASSES = Set.of(
+            // Apotheosis 1.20.1 / legacy
             "dev.shadowsoffire.apotheosis.ench.objects.TomeItem",
             "dev.shadowsoffire.apotheosis.ench.objects.ScrappingTomeItem",
             "dev.shadowsoffire.apotheosis.ench.objects.ImprovedScrappingTomeItem",
-            "dev.shadowsoffire.apotheosis.ench.objects.ExtractionTomeItem");
+            "dev.shadowsoffire.apotheosis.ench.objects.ExtractionTomeItem",
+            // Apothic Enchanting 1.21.1
+            "dev.shadowsoffire.apothic_enchanting.objects.TomeItem",
+            "dev.shadowsoffire.apothic_enchanting.objects.ScrappingTomeItem",
+            "dev.shadowsoffire.apothic_enchanting.objects.ImprovedScrappingTomeItem",
+            "dev.shadowsoffire.apothic_enchanting.objects.ExtractionTomeItem");
 
     /** Path substrings that mark an item as functional gear rather than documentation. */
     public static final List<String> FUNCTIONAL_PATH_MARKERS =
@@ -83,9 +99,8 @@ public final class FunctionalItemDetector {
                     "level", "experience", "xp", "summon", "ability", "upgrade",
                     "necromancer");
 
-    /** Logged at most once per probe, so a broken integration cannot spam a session. */
     private static final java.util.Map<Probe, AtomicBoolean> PROBE_WARNED =
-            new java.util.concurrent.ConcurrentHashMap<>();
+            new ConcurrentHashMap<>();
 
     public static void registerProbe(Probe probe) {
         if (probe != null) PROBES.add(probe);
@@ -100,22 +115,21 @@ public final class FunctionalItemDetector {
     public static Decision evaluate(ItemStack stack) {
         if (stack == null || stack.isEmpty()) return Decision.NONE;
 
-        ResourceLocation itemId =
-                net.minecraftforge.registries.ForgeRegistries.ITEMS.getKey(stack.getItem());
+        ResourceLocation itemId = BuiltInRegistries.ITEM.getKey(stack.getItem());
         if (isKnownApotheosisTome(itemId) || hasApotheosisTomeClass(stack.getItem())) {
             return new Decision(true, Reason.APOTHEOSIS_TOME,
                     itemId == null ? stack.getItem().getClass().getName() : itemId.toString());
         }
 
-        // Vanilla signals first: they cost nothing and hold on every pack. isEnchanted() reads the
-        // live Enchantments list, not StoredEnchantments, so minecraft:enchanted_book stays clean.
+        // Vanilla signals first: isEnchanted() checks DataComponents.ENCHANTMENTS, not
+        // STORED_ENCHANTMENTS, so minecraft:enchanted_book stays eligible for explicit crafting.
         if (stack.isDamageableItem()) {
             return new Decision(true, Reason.DAMAGEABLE, describe(stack));
         }
         if (stack.isEnchanted()) {
             return new Decision(true, Reason.ENCHANTED, describe(stack));
         }
-        if (stack.getItem().isEdible()) {
+        if (stack.has(DataComponents.FOOD)) {
             return new Decision(true, Reason.KNOWN_CONSUMABLE, describe(stack));
         }
 
@@ -124,8 +138,6 @@ public final class FunctionalItemDetector {
             try {
                 result = probe.classify(stack);
             } catch (Throwable t) {
-                // A probe reaches into another mod by reflection; a failure there must never abort a
-                // pickup or a craft. Treat it as no signal and say so once.
                 if (PROBE_WARNED.computeIfAbsent(probe, p -> new AtomicBoolean()).compareAndSet(false, true)) {
                     GuideTome.LOGGER.warn(
                             "Guide Tome: functional-item probe {} threw and will be ignored "
@@ -146,15 +158,15 @@ public final class FunctionalItemDetector {
         return KNOWN_APOTHEOSIS_TOMES;
     }
 
-    /** Pure id check for diagnostics and regression tests; no Apotheosis classes are loaded. */
+    /** Pure id check for diagnostics and regression tests; no Apotheosis/Apothic classes are loaded. */
     public static boolean isKnownApotheosisTome(ResourceLocation id) {
         return id != null && KNOWN_APOTHEOSIS_TOMES.contains(id);
     }
 
     /**
-     * Matches the verified Apotheosis base classes by hierarchy name without a compile-time or
-     * reflective class-load dependency. This also protects addon subclasses registered under a
-     * different namespace.
+     * Matches the verified Apotheosis / Apothic Enchanting base classes by hierarchy name without
+     * a compile-time or reflective class-load dependency. Also protects addon subclasses under
+     * other namespaces.
      */
     public static boolean hasApotheosisTomeClass(Item item) {
         if (item == null) return false;
@@ -164,10 +176,6 @@ public final class FunctionalItemDetector {
         return false;
     }
 
-    /**
-     * First {@link #FUNCTIONAL_PATH_MARKERS} entry contained in the id's lower-cased path. Advisory
-     * only — see the class javadoc.
-     */
     public static Optional<String> functionalPathMarker(ResourceLocation id) {
         if (id == null) return Optional.empty();
         String path = id.getPath().toLowerCase(Locale.ROOT);
@@ -178,12 +186,7 @@ public final class FunctionalItemDetector {
     }
 
     private static String describe(ItemStack stack) {
-        ResourceLocation id =
-                net.minecraftforge.registries.ForgeRegistries.ITEMS.getKey(stack.getItem());
+        ResourceLocation id = BuiltInRegistries.ITEM.getKey(stack.getItem());
         return id == null ? "" : id.toString();
-    }
-
-    private static ResourceLocation id(String path) {
-        return new ResourceLocation("apotheosis", path);
     }
 }

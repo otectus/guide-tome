@@ -1,13 +1,23 @@
 package com.otectus.guidetome.integration;
 
+import com.mojang.serialization.Codec;
 import com.otectus.guidetome.GuideTome;
 import com.otectus.guidetome.api.BookKey;
 import com.otectus.guidetome.api.GuideSystemAdapter;
 import com.otectus.guidetome.api.NameFormat;
 import com.otectus.guidetome.impl.AbsorptionPolicy;
 import com.otectus.guidetome.impl.ItemRefs;
+import com.otectus.guidetome.impl.UseSimulator;
+import com.otectus.guidetome.item.ModDataComponents;
+import it.unimi.dsi.fastutil.objects.Object2IntMap;
+import net.minecraft.core.Holder;
+import net.minecraft.core.component.DataComponentPatch;
+import net.minecraft.core.component.DataComponentType;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.NbtOps;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -16,50 +26,38 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.fml.DistExecutor;
-import net.minecraftforge.registries.ForgeRegistries;
+import net.minecraft.world.item.component.CustomData;
+import net.minecraft.world.item.enchantment.Enchantment;
+import net.minecraft.world.item.enchantment.ItemEnchantments;
+import net.neoforged.fml.loading.FMLEnvironment;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
 /**
  * Display, open and extraction support for the vanilla book family.
  *
- * <p><b>This adapter deliberately never claims a stack.</b> {@link #identify(ItemStack)} always
- * returns empty, so the adapter is invisible to {@link com.otectus.guidetome.api.GuideTomeAPI#identify}
- * and cannot change what item pickup, the inventory sweep or the smelt handler absorb. Vanilla books
- * are functional items — an enchanted book is currency, a written book is somebody's writing — and
- * ambiently eating one off the ground would be indefensible. They enter the library only through the
- * deliberate crafting recipe, which calls {@link #keyFor(ItemStack)} directly.
+ * <p>Deliberately never claims a stack ambiently ({@link #identify} always returns empty). Vanilla
+ * books enter the library only through the deliberate crafting recipe via {@link #keyFor}.
  *
- * <p>The adapter still registers normally so that
- * {@link com.otectus.guidetome.api.GuideTomeAPI#adapterFor} resolves {@link #SYSTEM_ID} for the tome
- * GUI row, the open action, and {@link com.otectus.guidetome.impl.BookExtraction}.
- *
- * <h2>Why the key carries a hash</h2>
- * Every written book is {@code minecraft:written_book} and every enchanted book is
- * {@code minecraft:enchanted_book}. A {@link BookKey} built from the item id alone would collapse a
- * player's entire collection into one entry. The key therefore appends an eight-hex-character digest
- * of the stack's NBT, giving {@code minecraft:written_book/3f2a91c8}.
- *
- * <p>That digest must be stable across sessions — an unstable one would orphan the stored entry and
- * silently create a duplicate the next time the same book was crafted in — so the NBT is rendered
- * through {@link #canonical} with compound keys sorted, rather than relying on the hash-map ordering
- * behind a plain {@code CompoundTag} toString.
+ * <p>On 1.21.1, identity digests are derived canonically from the stack's {@link DataComponentPatch}
+ * (excluding Guide Tome's own bookkeeping markers) so distinct written books, books-and-quills,
+ * enchanted books, and knowledge books receive stable, deterministic keys regardless of map or
+ * component insertion order.
  */
 public final class VanillaBookAdapter implements GuideSystemAdapter {
 
-    public static final ResourceLocation SYSTEM_ID = new ResourceLocation(GuideTome.MOD_ID, "vanilla");
+    public static final ResourceLocation SYSTEM_ID = GuideTome.id("vanilla");
 
-    /** The closed set of vanilla items this adapter speaks for. */
     private static final Set<Item> FAMILY = Set.of(
             Items.BOOK, Items.WRITABLE_BOOK, Items.WRITTEN_BOOK, Items.ENCHANTED_BOOK, Items.KNOWLEDGE_BOOK);
 
@@ -68,25 +66,15 @@ public final class VanillaBookAdapter implements GuideSystemAdapter {
         return SYSTEM_ID;
     }
 
-    /**
-     * Always empty by design — see the class javadoc. The crafting path calls
-     * {@link #keyFor(ItemStack)} instead.
-     */
     @Override
     public Optional<BookKey> identify(ItemStack stack) {
         return Optional.empty();
     }
 
-    /**
-     * Key for a vanilla book, used only by the crafting path. Pure and statically testable: it reads
-     * no config and touches nothing but the stack.
-     *
-     * @return empty when {@code stack} is not one of the five vanilla book items.
-     */
     public static Optional<BookKey> keyFor(ItemStack stack) {
         if (stack == null || stack.isEmpty()) return Optional.empty();
         if (!FAMILY.contains(stack.getItem())) return Optional.empty();
-        ResourceLocation id = ForgeRegistries.ITEMS.getKey(stack.getItem());
+        ResourceLocation id = BuiltInRegistries.ITEM.getKey(stack.getItem());
         if (id == null) return Optional.empty();
         String discriminator = discriminatorFor(stack);
         String path = discriminator.isEmpty() ? id.getPath() : id.getPath() + "/" + discriminator;
@@ -95,15 +83,10 @@ public final class VanillaBookAdapter implements GuideSystemAdapter {
         return Optional.of(new BookKey(SYSTEM_ID, bookId));
     }
 
-    /** True for a key this adapter owns. */
     public static boolean isVanillaKey(BookKey key) {
         return key != null && SYSTEM_ID.equals(key.systemId());
     }
 
-    /**
-     * The plain item id behind a key, with the NBT discriminator stripped:
-     * {@code minecraft:written_book/3f2a91c8} becomes {@code minecraft:written_book}.
-     */
     public static ResourceLocation baseItemId(BookKey key) {
         ResourceLocation id = key.bookId();
         String path = id.getPath();
@@ -113,27 +96,75 @@ public final class VanillaBookAdapter implements GuideSystemAdapter {
     }
 
     /**
-     * The NBT digest for a stack, or an empty string when the stack carries nothing that
-     * distinguishes it (a blank {@code minecraft:book}).
-     *
-     * <p>The extraction marker is removed first: it is bookkeeping this mod wrote, not part of the
-     * book's identity, so a book extracted and later crafted back in hashes to the key it had going
-     * out rather than becoming a second entry.
+     * Canonical digest of the stack's patched components, or empty when no non-bookkeeping
+     * components are present. Guide Tome's own extraction and virtual markers are stripped first so
+     * extracting and re-filing a book always hashes back to the original entry.
      */
     private static String discriminatorFor(ItemStack stack) {
-        CompoundTag tag = stack.getTag();
-        if (tag == null || tag.isEmpty()) return "";
-        CompoundTag copy = tag.copy();
-        copy.remove(AbsorptionPolicy.EXTRACTED_MARKER);
-        if (copy.isEmpty()) return "";
-        return hash8(canonical(copy));
+        DataComponentPatch patch = stack.getComponentsPatch();
+        if (patch.isEmpty()) return "";
+
+        List<String> rendered = new ArrayList<>();
+        for (Map.Entry<DataComponentType<?>, Optional<?>> entry : patch.entrySet()) {
+            DataComponentType<?> type = entry.getKey();
+            if (ModDataComponents.EXTRACTED.isBound() && type == ModDataComponents.EXTRACTED.get()) continue;
+            if (ModDataComponents.VIRTUAL.isBound() && type == ModDataComponents.VIRTUAL.get()) continue;
+
+            ResourceLocation typeId = BuiltInRegistries.DATA_COMPONENT_TYPE.getKey(type);
+            String keyName = typeId != null ? typeId.toString() : String.valueOf(type);
+            Optional<?> value = entry.getValue();
+            if (value.isEmpty()) {
+                rendered.add("!" + keyName);
+                continue;
+            }
+            Object raw = value.get();
+            if (type == DataComponents.CUSTOM_DATA && raw instanceof CustomData customData) {
+                CompoundTag copy = customData.copyTag();
+                copy.remove(AbsorptionPolicy.EXTRACTED_MARKER);
+                copy.remove(UseSimulator.VIRTUAL_TAG);
+                if (copy.isEmpty()) continue;
+                rendered.add(keyName + "=" + canonical(copy));
+                continue;
+            }
+            rendered.add(keyName + "=" + canonicalComponentValue(type, raw));
+        }
+
+        if (rendered.isEmpty()) return "";
+        Collections.sort(rendered);
+        return hash8(String.join(";", rendered));
     }
 
-    /**
-     * Order-independent rendering of a tag. Compound keys are sorted so the same book always
-     * produces the same string; list order is preserved because it is semantically meaningful
-     * (book pages, stored enchantments) and because vanilla's own stack identity honours it.
-     */
+    @SuppressWarnings("unchecked")
+    private static String canonicalComponentValue(DataComponentType<?> type, Object value) {
+        if (value instanceof ItemEnchantments enchantments) {
+            return canonicalEnchantments(enchantments);
+        }
+        if (value instanceof CustomData customData) {
+            return canonical(customData.copyTag());
+        }
+        Codec<Object> codec = (Codec<Object>) type.codec();
+        if (codec != null) {
+            try {
+                var encoded = codec.encodeStart(NbtOps.INSTANCE, value).result();
+                if (encoded.isPresent()) {
+                    return canonical(encoded.get());
+                }
+            } catch (Throwable ignored) {
+                // Fall back below for registry-bound codecs that cannot encode with bare NbtOps.
+            }
+        }
+        return String.valueOf(value);
+    }
+
+    private static String canonicalEnchantments(ItemEnchantments enchantments) {
+        List<String> parts = new ArrayList<>(enchantments.size());
+        for (Object2IntMap.Entry<Holder<Enchantment>> e : enchantments.entrySet()) {
+            parts.add(e.getKey().getRegisteredName() + ":" + e.getIntValue());
+        }
+        parts.sort(Comparator.naturalOrder());
+        return "{" + String.join(",", parts) + "}";
+    }
+
     static String canonical(Tag tag) {
         if (tag == null) return "";
         if (tag instanceof CompoundTag compound) {
@@ -159,7 +190,6 @@ public final class VanillaBookAdapter implements GuideSystemAdapter {
         return tag.toString();
     }
 
-    /** First four bytes of the SHA-256 of {@code canonical}, as lowercase hex. */
     static String hash8(String canonical) {
         try {
             byte[] digest = MessageDigest.getInstance("SHA-256")
@@ -170,8 +200,6 @@ public final class VanillaBookAdapter implements GuideSystemAdapter {
             }
             return sb.toString();
         } catch (NoSuchAlgorithmException e) {
-            // SHA-256 is mandatory in every conforming JRE. There is no fallback that would keep
-            // keys stable, so fail loudly rather than mint a key that changes between sessions.
             throw new IllegalStateException("SHA-256 is unavailable; cannot derive a stable book key", e);
         }
     }
@@ -185,26 +213,19 @@ public final class VanillaBookAdapter implements GuideSystemAdapter {
     public void open(BookKey key, Player clientPlayer, ItemStack sourceStack) {
         if (!clientPlayer.level().isClientSide) return;
         ItemStack opener = ItemRefs.openerFor(baseItemId(key), sourceStack);
-        // Only written books and books-and-quills have pages to show. A blank, enchanted or
-        // knowledge book is a legitimate library entry with nothing to read.
         if (opener.isEmpty() || !(opener.is(Items.WRITTEN_BOOK) || opener.is(Items.WRITABLE_BOOK))) {
             clientPlayer.displayClientMessage(
                     Component.translatable("guidetome.vanilla.not_readable"), false);
             return;
         }
-        ItemStack toOpen = opener;
-        DistExecutor.unsafeRunWhenOn(Dist.CLIENT,
-                () -> () -> com.otectus.guidetome.client.ClientHooks.openVanillaBook(toOpen));
+        if (FMLEnvironment.dist.isClient()) {
+            com.otectus.guidetome.client.ClientHooks.openVanillaBook(opener);
+        }
     }
 
-    /**
-     * No-op. The inherited default replays the book item's {@code use()} server-side, which would
-     * try to resolve {@code minecraft:written_book/3f2a91c8} as an item id; and vanilla books open
-     * entirely client-side anyway.
-     */
     @Override
     public void openServer(BookKey key, ServerPlayer serverPlayer) {
-        // intentionally empty
+        // intentionally empty — vanilla books open strictly client-side
     }
 
     @Override
@@ -214,7 +235,6 @@ public final class VanillaBookAdapter implements GuideSystemAdapter {
         return Component.literal(NameFormat.titleCase(key.bookId().getPath()));
     }
 
-    /** The retained stack is what carries a written book's actual title, so prefer it. */
     @Override
     public Component displayName(BookKey key, ItemStack sourceStack) {
         if (sourceStack != null && !sourceStack.isEmpty()) return sourceStack.getHoverName();
@@ -226,7 +246,6 @@ public final class VanillaBookAdapter implements GuideSystemAdapter {
         return ItemRefs.stackOf(baseItemId(key));
     }
 
-    /** Prefer the retained stack so an enchanted book renders with its glint. */
     @Override
     public ItemStack displayIcon(BookKey key, ItemStack sourceStack) {
         if (sourceStack != null && !sourceStack.isEmpty()) return sourceStack;

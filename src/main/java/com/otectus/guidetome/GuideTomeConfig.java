@@ -1,7 +1,7 @@
 package com.otectus.guidetome;
 
 import com.otectus.guidetome.impl.FunctionalItemDetector;
-import net.minecraftforge.common.ForgeConfigSpec;
+import net.neoforged.neoforge.common.ModConfigSpec;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -42,45 +42,62 @@ public final class GuideTomeConfig {
                     "goety:grimoire_of_grounding",
                     "goety:grimoire_of_grudges",
                     // Functional entity-interaction tool (must stay in MAIN_HAND to inspect/teach NPCs).
-                    "magicnpcs:school_tome"));
+                    "magicnpcs:school_tome",
+                    // RPG Lore collected lore books & Lore Codex — separate lore collection system,
+                    // kept distinct from guidebooks so collected lore is never conflated with guides.
+                    "rpg_lore:lore_book",
+                    "rpg_lore:lore_codex"));
         FunctionalItemDetector.knownApotheosisTomeIds().stream()
                 .map(Object::toString)
                 .sorted()
                 .forEach(items::add);
         return List.copyOf(items);
     }
+
     public static final List<String> DEFAULT_ABSORB_EXCLUSION_MODS =
             List.of("scriptor", "goetyawaken", "wrd");
 
     /**
-     * Heuristic defaults. Forge never rewrites an existing TOML when a later release adds entries,
-     * so these are unioned with the user's lists rather than replaced by them — an upgraded pack
-     * keeps the protection it never opted out of. {@link #DEFAULT_BOOK_KEYWORDS} is deliberately not
-     * merged: removing a keyword narrows what the catch-all claims, which is a user's call to make.
+     * Heuristic defaults. NeoForge never rewrites an existing TOML when a later release adds
+     * entries, so these are unioned with the user's lists rather than replaced by them — an
+     * upgraded pack keeps the protection it never opted out of. {@link #DEFAULT_BOOK_KEYWORDS} is
+     * deliberately not merged: removing a keyword narrows what the catch-all claims, which is a
+     * user's call to make.
      */
     public static final List<String> DEFAULT_BOOK_BLOCKLIST_MODS =
-            List.of("irons_spellbooks", "ars_nouveau", "scriptor");
+            List.of("irons_spellbooks", "ars_nouveau", "scriptor", "rpg_lore", "occultism");
     public static final List<String> DEFAULT_BOOK_BLOCKLIST =
             List.of("minecraft:book", "minecraft:writable_book", "minecraft:written_book",
                     "minecraft:enchanted_book", "minecraft:knowledge_book",
-                    "magicnpcs:school_tome");
+                    "magicnpcs:school_tome",
+                    // Component-keyed guidebook templates: real books carrying patchouli:book,
+                    // guideme:guide_id, or modonomicon:book_id are claimed at priority 100 by their
+                    // dedicated adapters; blank componentless template items cannot open any book.
+                    "patchouli:guide_book",
+                    "guideme:guide",
+                    "modonomicon:modonomicon",
+                    "modonomicon:modonomicon_blue",
+                    "modonomicon:modonomicon_green",
+                    "modonomicon:modonomicon_purple",
+                    "modonomicon:modonomicon_red",
+                    "modonomicon:leaflet");
     public static final List<String> DEFAULT_BOOK_KEYWORDS =
             List.of("book", "manual", "guide", "guidebook", "lexicon", "tome",
                     "dictionary", "codex", "almanac", "journal", "encyclopedia",
                     "compendium", "handbook", "grimoire", "primer");
 
-    public static final ForgeConfigSpec COMMON_SPEC;
+    public static final ModConfigSpec COMMON_SPEC;
     public static final Common COMMON;
 
-    public static final ForgeConfigSpec CLIENT_SPEC;
+    public static final ModConfigSpec CLIENT_SPEC;
     public static final Client CLIENT;
 
     static {
-        ForgeConfigSpec.Builder b = new ForgeConfigSpec.Builder();
+        ModConfigSpec.Builder b = new ModConfigSpec.Builder();
         COMMON = new Common(b);
         COMMON_SPEC = b.build();
 
-        ForgeConfigSpec.Builder cb = new ForgeConfigSpec.Builder();
+        ModConfigSpec.Builder cb = new ModConfigSpec.Builder();
         CLIENT = new Client(cb);
         CLIENT_SPEC = cb.build();
     }
@@ -91,13 +108,12 @@ public final class GuideTomeConfig {
      * Whether the unlock toast should be shown, resolved across both specs.
      *
      * <p>{@code showUnlockToast} is a purely client-side preference that historically lived in the
-     * COMMON spec, where a dedicated server's copy of the file has no effect on any player: Forge
-     * does not sync COMMON configs. It now lives in {@code guidetome-client.toml}.
+     * COMMON spec, where a dedicated server's copy of the file has no effect on any player:
+     * NeoForge does not sync COMMON configs. It now lives in {@code guidetome-client.toml}.
      *
-     * <p>The old COMMON option is retained as an AND-gate for one deprecation cycle so that a player
-     * who had already turned toasts off does not silently get them back on update. Both default to
-     * {@code true}, so a fresh install is governed by the client option alone. The COMMON option is
-     * scheduled for removal; until then, an explicit {@code false} in either file wins.
+     * <p>The old COMMON option is retained as an AND-gate so that a player who had already turned
+     * toasts off does not silently get them back on update. Both default to {@code true}, so a
+     * fresh install is governed by the client option alone.
      */
     public static boolean showUnlockToast() {
         boolean client = !CLIENT_SPEC.isLoaded() || CLIENT.showUnlockToast.get();
@@ -116,8 +132,8 @@ public final class GuideTomeConfig {
 
     /**
      * Whether the tome-plus-books crafting recipe is enabled. Tolerates an unloaded spec because
-     * {@link com.otectus.guidetome.impl.TomeCraftingMatcher} is unit-tested without one, and because
-     * recipe matching can be reached before the config file is read.
+     * {@link com.otectus.guidetome.impl.TomeCraftingMatcher} is unit-tested without one, and
+     * because recipe matching can be reached before the config file is read.
      */
     public static boolean absorbViaCrafting() {
         return !COMMON_SPEC.isLoaded() || COMMON.absorbViaCrafting.get();
@@ -139,28 +155,28 @@ public final class GuideTomeConfig {
     }
 
     public static final class Common {
-        public final ForgeConfigSpec.BooleanValue absorbOnPickup;
-        public final ForgeConfigSpec.BooleanValue absorbOnCraft;
-        public final ForgeConfigSpec.BooleanValue absorbViaCrafting;
-        public final ForgeConfigSpec.BooleanValue craftingAcceptsVanillaBooks;
-        public final ForgeConfigSpec.BooleanValue verboseLogging;
-        public final ForgeConfigSpec.ConfigValue<List<? extends String>> extraBookItemIds;
-        public final ForgeConfigSpec.BooleanValue absorbUnknownBooks;
-        public final ForgeConfigSpec.ConfigValue<List<? extends String>> bookKeywords;
-        public final ForgeConfigSpec.ConfigValue<List<? extends String>> bookBlocklist;
-        public final ForgeConfigSpec.ConfigValue<List<? extends String>> bookBlocklistMods;
-        public final ForgeConfigSpec.ConfigValue<List<? extends String>> absorbExclusionItems;
-        public final ForgeConfigSpec.ConfigValue<List<? extends String>> absorbExclusionMods;
-        public final ForgeConfigSpec.BooleanValue showUnlockToast;
-        public final ForgeConfigSpec.BooleanValue allowBookExtraction;
-        public final ForgeConfigSpec.BooleanValue allowBookCopying;
-        public final ForgeConfigSpec.IntValue bookCopyCost;
-        public final ForgeConfigSpec.BooleanValue absorbWholeStack;
-        public final ForgeConfigSpec.IntValue sweepIntervalTicks;
-        public final ForgeConfigSpec.IntValue maxFavoriteTogglesPerSecond;
-        public final ForgeConfigSpec.BooleanValue grantTomeOnFirstJoin;
+        public final ModConfigSpec.BooleanValue absorbOnPickup;
+        public final ModConfigSpec.BooleanValue absorbOnCraft;
+        public final ModConfigSpec.BooleanValue absorbViaCrafting;
+        public final ModConfigSpec.BooleanValue craftingAcceptsVanillaBooks;
+        public final ModConfigSpec.BooleanValue verboseLogging;
+        public final ModConfigSpec.ConfigValue<List<? extends String>> extraBookItemIds;
+        public final ModConfigSpec.BooleanValue absorbUnknownBooks;
+        public final ModConfigSpec.ConfigValue<List<? extends String>> bookKeywords;
+        public final ModConfigSpec.ConfigValue<List<? extends String>> bookBlocklist;
+        public final ModConfigSpec.ConfigValue<List<? extends String>> bookBlocklistMods;
+        public final ModConfigSpec.ConfigValue<List<? extends String>> absorbExclusionItems;
+        public final ModConfigSpec.ConfigValue<List<? extends String>> absorbExclusionMods;
+        public final ModConfigSpec.BooleanValue showUnlockToast;
+        public final ModConfigSpec.BooleanValue allowBookExtraction;
+        public final ModConfigSpec.BooleanValue allowBookCopying;
+        public final ModConfigSpec.IntValue bookCopyCost;
+        public final ModConfigSpec.BooleanValue absorbWholeStack;
+        public final ModConfigSpec.IntValue sweepIntervalTicks;
+        public final ModConfigSpec.IntValue maxFavoriteTogglesPerSecond;
+        public final ModConfigSpec.BooleanValue grantTomeOnFirstJoin;
 
-        Common(ForgeConfigSpec.Builder b) {
+        Common(ModConfigSpec.Builder b) {
             b.push("absorption");
             absorbOnPickup = b.comment("Absorb guide books when picked up from the ground.")
                     .define("absorbOnPickup", true);
@@ -199,7 +215,7 @@ public final class GuideTomeConfig {
                     "Extra item IDs to treat as single-item guide books (item is absorbed and tracked).",
                     "Use \"modid:item_path\" form. Unknown or malformed IDs are logged and skipped.",
                     "Example: [\"immersiveengineering:manual\", \"occultism:dictionary_of_spirits\"]")
-                    .defineListAllowEmpty("extraBookItemIds", List.of(),
+                    .defineListAllowEmpty("extraBookItemIds", List.of(), () -> "",
                             o -> o instanceof String s && s.contains(":"));
 
             absorbUnknownBooks = b.comment(
@@ -207,21 +223,22 @@ public final class GuideTomeConfig {
                     "keyword (see bookKeywords), unless it is a block item, one of this mod's",
                     "own items, or listed in bookBlocklist. This is what captures guide books",
                     "from mods that have no explicit Guide Tome support. Disable to absorb only",
-                    "explicitly-supported books (Patchouli, Tinkers, configured, IMC).")
+                    "explicitly-supported books (Patchouli, GuideME, Modonomicon, configured, IMC).")
                     .define("absorbUnknownBooks", true);
 
             bookKeywords = b.comment(
                     "Keywords matched as a case-insensitive substring against an item's registry",
                     "path to treat it as a documentation book when absorbUnknownBooks is enabled.")
-                    .defineListAllowEmpty("bookKeywords", DEFAULT_BOOK_KEYWORDS,
+                    .defineListAllowEmpty("bookKeywords", DEFAULT_BOOK_KEYWORDS, () -> "",
                             o -> o instanceof String);
 
             bookBlocklist = b.comment(
                     "HEURISTIC-ONLY: item IDs the keyword catch-all skips (vanilla and functional books).",
-                    "This does NOT stop an explicit adapter (Patchouli, config, IMC, datapack) from absorbing",
-                    "the item -- for a hard, cross-adapter block use absorbExclusionItems instead.",
+                    "This does NOT stop an explicit adapter (Patchouli, GuideME, Modonomicon, config, IMC,",
+                    "datapack) from absorbing the item -- for a hard, cross-adapter block use",
+                    "absorbExclusionItems instead.",
                     "Use \"modid:item_path\" form. Block items and this mod's items are excluded already.")
-                    .defineListAllowEmpty("bookBlocklist", DEFAULT_BOOK_BLOCKLIST,
+                    .defineListAllowEmpty("bookBlocklist", DEFAULT_BOOK_BLOCKLIST, () -> "",
                             o -> o instanceof String s && s.contains(":"));
 
             bookBlocklistMods = b.comment(
@@ -229,19 +246,20 @@ public final class GuideTomeConfig {
                     "'book'/'tome' items are functional gear rather than documentation. This does NOT",
                     "stop an explicit adapter from absorbing them -- for a hard, cross-adapter block use",
                     "absorbExclusionMods instead. Defaults exclude Iron's Spells 'n Spellbooks, Ars Nouveau,",
-                    "and Scriptor. Note: documentation books these mods ship via Patchouli, IMC, datapacks,",
-                    "or the positive #guidetome:guide_books tag are still absorbed, because those adapters",
-                    "run before this catch-all (e.g. Ars Nouveau's Worn Notebook).")
-                    .defineListAllowEmpty("bookBlocklistMods", DEFAULT_BOOK_BLOCKLIST_MODS,
+                    "and Scriptor. Note: documentation books these mods ship via Patchouli, explicit",
+                    "adapters (e.g. Ars Nouveau's Worn Notebook), IMC, datapacks, or #guidetome:guide_books",
+                    "are still absorbed because those adapters run before this catch-all.")
+                    .defineListAllowEmpty("bookBlocklistMods", DEFAULT_BOOK_BLOCKLIST_MODS, () -> "",
                             o -> o instanceof String);
 
             absorbExclusionItems = b.comment(
-                    "EXTRA GLOBAL HARD EXCLUSIONS: item IDs NEVER absorbed by ANY adapter (Patchouli, explicit,",
-                    "config, datapack, IMC, tagged, and the heuristic all honor this). Matches the base item",
-                    "id, so every NBT/data variant of a shared item is excluded. Built-in safety exclusions",
-                    "for known functional books are always active even when an older config omits them.",
+                    "EXTRA GLOBAL HARD EXCLUSIONS: item IDs NEVER absorbed by ANY adapter (Patchouli, GuideME,",
+                    "Modonomicon, explicit, config, datapack, IMC, tagged, and the heuristic all honor this).",
+                    "Matches the base item id, so every component/data variant of a shared item is excluded.",
+                    "Built-in safety exclusions for known functional books are always active even when an",
+                    "older config omits them.",
                     "Use \"modid:item_path\" form. Malformed IDs are logged and skipped.")
-                    .defineListAllowEmpty("absorbExclusionItems", DEFAULT_ABSORB_EXCLUSION_ITEMS,
+                    .defineListAllowEmpty("absorbExclusionItems", DEFAULT_ABSORB_EXCLUSION_ITEMS, () -> "",
                             o -> o instanceof String s && s.contains(":"));
 
             absorbExclusionMods = b.comment(
@@ -249,16 +267,16 @@ public final class GuideTomeConfig {
                     "'book'/'tome' items are functional/stateful gear that must remain physical.",
                     "Built-in safety namespaces are always active even when an older config omits them.",
                     "Malformed namespaces are logged and skipped.")
-                    .defineListAllowEmpty("absorbExclusionMods", DEFAULT_ABSORB_EXCLUSION_MODS,
+                    .defineListAllowEmpty("absorbExclusionMods", DEFAULT_ABSORB_EXCLUSION_MODS, () -> "",
                             o -> o instanceof String);
             b.pop();
 
             b.push("ui");
             showUnlockToast = b.comment(
                     "DEPRECATED -- moved to guidetome-client.toml (client.showUnlockToast).",
-                    "This is a per-player display preference, and Forge does not sync COMMON configs,",
+                    "This is a per-player display preference, and NeoForge does not sync COMMON configs,",
                     "so setting it on a dedicated server never affected any player. It is still read",
-                    "for one release so an existing 'false' is not silently reset: toasts appear only",
+                    "for compatibility so an existing 'false' is not silently reset: toasts appear only",
                     "when BOTH this and the client option are true. Set the client option instead;",
                     "this key will be removed in a future release.")
                     .define("showUnlockToast", true);
@@ -302,21 +320,21 @@ public final class GuideTomeConfig {
             b.pop();
 
             b.push("debug");
-            verboseLogging = b.comment("Extra logging for capability sync and adapter resolution.")
+            verboseLogging = b.comment("Extra logging for attachment sync and adapter resolution.")
                     .define("verboseLogging", false);
             b.pop();
         }
     }
 
     /**
-     * Per-player display preferences. These belong in a CLIENT spec because Forge writes it per
+     * Per-player display preferences. These belong in a CLIENT spec because NeoForge writes it per
      * installation and never syncs it: a value here governs only the player who set it, which is
      * exactly what a display preference should do.
      */
     public static final class Client {
-        public final ForgeConfigSpec.BooleanValue showUnlockToast;
+        public final ModConfigSpec.BooleanValue showUnlockToast;
 
-        Client(ForgeConfigSpec.Builder b) {
+        Client(ModConfigSpec.Builder b) {
             b.push("ui");
             showUnlockToast = b.comment(
                     "Show a toast notification when a new book is absorbed.",
